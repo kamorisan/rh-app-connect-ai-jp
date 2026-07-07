@@ -1,0 +1,191 @@
+:imagesdir: ../../assets/images
+:page-time: 1
+include::partial$style.adoc[]
+
+[id="setup-lab5"]
+== Lab 作業フォルダのセットアップ
+
+[.indent2]
+include::../_shared/close-tabs.adoc[]
+
+
+[.indent2]
+[IMPORTANT]
+--
+以前の章をスキップした場合は、以下のセクションを展開してキャッチアップしてください。
+
+[%collapsible]
+====
+
+* データベースへのアクセスを有効化
++
+======
+この章ではデータベースへのアクセスが必要ですが、デフォルトでは到達できません。
+
+{blank}
+
+//[.text-center]
+[.mermaid.mermaid-w50]
+[subs="attributes"]
+----
+flowchart LR
+    subgraph yoursLabel ["{username}-devspaces ."]
+        subgraph yours [" "]
+            Camel[⚙️ Integration]
+        end
+    end
+
+    Camel -.-x|"❌ unreachable"| SVC
+
+    subgraph sharedLabel ["shared-database ."]
+        subgraph shared [" "]
+            %% SI2{{"Service\nInterconnect"}}
+            SVC((svc))
+            SVC --> DB
+        end
+    end
+
+    DB@{ img: "../_images/common/database-icon.svg", label: "Database", pos: "b", h: 80, w: 80, constraint: "on" }
+
+    style yoursLabel fill:none,stroke:none,color:#EE0000,font-weight:bold
+    style Camel fill:#f8b4b4,stroke:#EE0000,font-weight:bold
+    style sharedLabel fill:none,stroke:none,color:#EE0000,font-weight:bold
+    style yours fill:#fce4e4,stroke:#EE0000
+    style shared fill:#fce4e4,stroke:#EE0000
+    style DB fill:none,stroke:none
+    style SVC fill:#fce4e4,stroke:#EE0000,color:#333
+----
+
+データベースへのアクセスを有効化するには、_Dev Spaces_ のターミナルで以下のコマンドを実行します。
+
+[.copypaste]
+****
+si-setup
+****
+
+すべてのリソースが `ready OK` と報告されるはずです。
+
+[subs="attributes"]
+++++
+<pre style="background-color: #181818; padding: 10px 15px; line-height: 1.4; white-space: pre-wrap; font-family: monospace; font-size: 14px; color: #CBCBCB">Namespace: {username}-devspaces
+    <span style="color: #07BC7A">✓</span> Site                    ready  OK
+    <span style="color: #07BC7A">✓</span> AccessGrant             ready  OK
+    <span style="color: #07BC7A">✓</span> Listener                ready  OK
+
+Namespace: shared-database
+    <span style="color: #07BC7A">✓</span> AccessToken             ready  OK
+    <span style="color: #07BC7A">✓</span> Link                    ready  OK</pre>
+++++
+
+上記の出力は、あなたの Namespace とデータベース Namespace の間に Service Interconnect リンクが確立されたことを示しています。
+
+{blank}
+
+//[.text-center]
+[.mermaid.mermaid-w80]
+[subs="attributes"]
+----
+flowchart LR
+    subgraph yoursLabel ["{username}-devspaces ."]
+        subgraph yours [" "]
+            Camel[⚙️ Integration]
+
+            SI1{{"Service\nInterconnect"}}
+        end
+    end
+
+    Camel --> SI1
+
+    SI1 -.-|"🔒 secure link"| SI2
+
+    subgraph sharedLabel ["shared-database ."]
+        subgraph shared [" "]
+            SI2{{"Service\nInterconnect"}}
+            SVC((svc))
+            SVC --> DB
+        end
+    end
+
+    SI2 --> SVC
+
+    DB@{ img: "../_images/common/database-icon.svg", label: "Database", pos: "b", h: 80, w: 80, constraint: "on" }
+
+    style yoursLabel fill:none,stroke:none,color:#EE0000,font-weight:bold
+    style sharedLabel fill:none,stroke:none,color:#EE0000,font-weight:bold
+    style yours fill:#fce4e4,stroke:#EE0000
+    style shared fill:#fce4e4,stroke:#EE0000
+    style Camel fill:#f8b4b4,stroke:#EE0000,font-weight:bold
+    style DB fill:none,stroke:none
+    style SI1 fill:#f8b4b4,stroke:#EE0000,color:#333
+    style SI2 fill:#f8b4b4,stroke:#EE0000,color:#333
+    style SVC fill:#fce4e4,stroke:#EE0000,color:#333
+----
+======
+====
+--
+
+{empty} +
+
+. _Dev Spaces_ のターミナルから、以下のコマンドを実行します。
++
+{blank}
++
+[.copypaste]
+****
+step 9
+****
++
+[TIP]
+--
+.演習をリセットするには上記のコマンドをいつでも実行してください
+[%collapsible]
+====
+ワークショップには、任意のステップにジャンプしたり、ラボを既知の良好な状態にリセットしたりできる便利なヘルパースクリプトが含まれています。
+
+* `step N` — ラボをステップ N の開始にリセット
+* `steps` — ラボで利用可能なすべてのステップをリスト
+* `start` または `restart` — 最初に戻る(`step 1` と同等)
+* `ff` — * 次の* ステップに早送り
+* `rw` — * 前の* ステップに巻き戻し
+====
+--
++
+{empty} +
+
+. ラボフォルダを確認
++
+上記のコマンドを実行した後、エディタのツリービューで正常に見えることを確認してください。以前の演習で見たフォルダ構造と似ているはずです。 
++
+--
+[.indent2]
+📁 workshop +
+&nbsp;&nbsp;📁 lab +
+&nbsp;&nbsp;&nbsp;&nbsp;📁 *data* pass:[<small style="color: #999">(mock inputs)</small>] +
+&nbsp;&nbsp;&nbsp;&nbsp;📁 *prompt* pass:[<small style="color: #999">(model prompts)</small>] +
+pass:[<mark style="padding-left: 1rem; background-color: white; color: purple"><b><i>&nbsp;!&nbsp;&nbsp;</i></b></mark>] *agent-main.camel.yaml* +
+pass:[<mark style="padding-left: 1rem; background-color: white; color: purple"><b><i>&nbsp;!&nbsp;&nbsp;</i></b></mark>] *agent-tool-profile.camel.yaml* +
+pass:[<mark style="padding-left: 1rem; background-color: white; color: grey"><b>&nbsp;⚙&nbsp;&nbsp;</b></mark>] *application.properties* +
+pass:[<mark style="padding-left: 1rem; background-color: white; color: #b07219"><b>&nbsp;J&nbsp;&nbsp;</b></mark>] *PdfRenderer.java* +
+pass:[<mark style="padding-left: 1rem; background-color: white; color: #b07219"><b>&nbsp;J&nbsp;&nbsp;</b></mark>] *s3Presigner.java* +
+pass:[<mark style="padding-left: 1rem; background-color: white; color: grey"><b>&nbsp;≡&nbsp;&nbsp;</b></mark>] *template-pdf.xsl* +
+
+[.indent2]
+NOTE: この演習のバージョンは、実行を簡素化するために MCP サーバーを使用しません。すべてのツールは Camel Agentic プロセスに直接埋め込まれています。エージェントが検出して呼び出すことができる通常の Camel ルートとして定義されています。
+--
++
+{empty} +
+
+
+
+[.verification]
+****
+期待されるフォルダ構造とファイルが表示されますか?
+
+[.success]
+続行する準備ができました。
+
+[.fail]
+コマンドの構文があなたの環境と互換性があることを確認して、再試行してください。
+****
+
+{empty} +

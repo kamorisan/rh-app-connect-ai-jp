@@ -1,0 +1,578 @@
+:imagesdir: ../../assets/images
+:page-time: 7
+include::partial$style.adoc[]
+
+[id='lab3-flow-implementation']
+== フロー実装
+
+完全な取り込みフローを理解したところで、段階的に構築していきましょう。以下が、あなたが作業する Camel ルートです。
+
+{blank}
+
+[.bordered]
+image::m1/kaoto-service-x12-route.png[width=90%]
+
+`sql` と `store-pdf-s3` がグレー表示されていることに注意してください。これらはルート内で無効化されています。Camel は実行時にこれらをスキップします。考え方は小さく始めることです。最初のステップを動作させ、結果を検証してから、進行に合わせて次のステップを有効にします。
+
+{empty} +
+
+=== EDI から XML への変換
+
+アクティブなステップ（`platform-http` と `transform-x12`）により、ルートは EDI フォーマットの発注書を受信し、XML として返します。
+
+TIP: 以下の図の _Purchase Order_ と _Invoice_ ノードにカーソルを合わせると、EDI と XML のフォーマットがどのようなものかを確認できます。
+
+{blank}
+
+[.mermaid]
+----
+flowchart LR
+    PO["📄 Purchase Order\n(EDI)"] -->|HTTP request| Camel((Camel)) -->|response| XML["📄 Invoice\n(XML)"]
+----
+
+++++
+<div id="xml-popover" style="display:none; position:absolute; z-index:9999; background:#272822; border-radius:8px; padding:16px 22px; max-width:520px; box-shadow:0 8px 32px rgba(0,0,0,0.4)">
+  <div style="color:#aaa; font-size:11px; text-transform:uppercase; letter-spacing:1px; margin-bottom:8px">XML Invoice (output)</div>
+  <pre style="background:#363630 !important; color:white !important; font-family:monospace; font-size:12px; line-height:1.5; margin:0; white-space:pre-wrap; padding:12px 16px; border-radius:4px">&lt;<span style="color:#ff6188">Invoice</span>&gt;
+  &lt;<span style="color:#ff6188">InvoiceId</span>&gt;INV-0042&lt;/<span style="color:#ff6188">InvoiceId</span>&gt;
+  &lt;<span style="color:#ff6188">OrderRef</span>&gt;61356291&lt;/<span style="color:#ff6188">OrderRef</span>&gt;
+  &lt;<span style="color:#ff6188">Date</span>&gt;2012-09-06&lt;/<span style="color:#ff6188">Date</span>&gt;
+  &lt;<span style="color:#ff6188">Buyer</span>&gt;
+    &lt;<span style="color:#ff6188">Name</span>&gt;Rodriguez-Stevens&lt;/<span style="color:#ff6188">Name</span>&gt;
+    &lt;<span style="color:#ff6188">Address</span>&gt;
+      &lt;<span style="color:#ff6188">Street</span>&gt;2280 Angela Plain&lt;/<span style="color:#ff6188">Street</span>&gt;
+      &lt;<span style="color:#ff6188">City</span>&gt;Hortonshire&lt;/<span style="color:#ff6188">City</span>&gt;
+      &lt;<span style="color:#ff6188">State</span>&gt;MS&lt;/<span style="color:#ff6188">State</span>&gt;
+      &lt;<span style="color:#ff6188">PostalCode</span>&gt;93248&lt;/<span style="color:#ff6188">PostalCode</span>&gt;
+    &lt;/<span style="color:#ff6188">Address</span>&gt;
+  &lt;/<span style="color:#ff6188">Buyer</span>&gt;
+  &lt;<span style="color:#ff6188">Seller</span>&gt;
+    &lt;<span style="color:#ff6188">Name</span>&gt;Chapman, Kim and Green&lt;/<span style="color:#ff6188">Name</span>&gt;
+    &lt;<span style="color:#ff6188">Address</span>&gt;...&lt;/<span style="color:#ff6188">Address</span>&gt;
+    &lt;<span style="color:#ff6188">TaxId</span>&gt;949849105&lt;/<span style="color:#ff6188">TaxId</span>&gt;
+    &lt;<span style="color:#ff6188">IBAN</span>&gt;GB50ACIE59715038217063&lt;/<span style="color:#ff6188">IBAN</span>&gt;
+  &lt;/<span style="color:#ff6188">Seller</span>&gt;
+  &lt;<span style="color:#ff6188">Items</span>&gt;
+    &lt;<span style="color:#ff6188">Item</span> sku=&quot;WINEGLASS01&quot; qty=&quot;5&quot; price=&quot;12.00&quot;&gt;
+      Wine Glasses Goblets Pair Clear Glass
+    &lt;/<span style="color:#ff6188">Item</span>&gt;
+  &lt;/<span style="color:#ff6188">Items</span>&gt;
+  &lt;<span style="color:#ff6188">Total</span>&gt;212.09&lt;/<span style="color:#ff6188">Total</span>&gt;
+&lt;/<span style="color:#ff6188">Invoice</span>&gt;</pre>
+</div>
+<div id="edi-popover" style="display:none; position:absolute; z-index:9999; background:#272822; border-radius:8px; padding:16px 22px; max-width:600px; box-shadow:0 8px 32px rgba(0,0,0,0.4)">
+  <div style="color:#aaa; font-size:11px; text-transform:uppercase; letter-spacing:1px; margin-bottom:8px">EDI Purchase Order (X12 850)</div>
+  <pre style="background:#363630 !important; color:white !important; font-family:monospace; font-size:12px; line-height:1.5; margin:0; white-space:pre-wrap; padding:12px 16px; border-radius:4px"><span style="color:#ff6188">ISA</span>*00*          *00*          *01*939988477    *01*949849105    *120906*1200*U*00401*000000001*0*P*:~
+<span style="color:#ff6188">GS</span>*PO*939988477*949849105*20120906*1200*1*X*004010~
+<span style="color:#ff6188">ST</span>*850*0001~
+<span style="color:#ff6188">BEG</span>*00*SA*61356291**20120906~
+<span style="color:#ff6188">N1</span>*BY*Rodriguez-Stevens*91*939988477~
+<span style="color:#ff6188">N3</span>*2280 Angela Plain~
+<span style="color:#ff6188">N4</span>*Hortonshire*MS*93248~
+<span style="color:#ff6188">N1</span>*SE*Chapman, Kim and Green*91*949849105~
+<span style="color:#ff6188">N3</span>*64731 James Branch~
+<span style="color:#ff6188">N4</span>*Smithmouth*NC*26872~
+<span style="color:#ff6188">N9</span>*IB*GB50ACIE59715038217063~
+<span style="color:#ff6188">PO1</span>*1*5*EA*12.00*QT*SK*WINEGLASS01~
+<span style="color:#ff6188">PID</span>*F****Wine Glasses Goblets Pair Clear Glass~
+<span style="color:#ff6188">CTT</span>*4*11~
+<span style="color:#ff6188">AMT</span>*TT*212.09~
+<span style="color:#ff6188">SE</span>*15*0001~
+<span style="color:#ff6188">GE</span>*1*1~
+<span style="color:#ff6188">IEA</span>*1*000000001~</pre>
+  <div style="color:#888; font-size:10px; margin-top:10px; border-top:1px solid #555; padding-top:6px"><span style="color:#ff6188">ISA/GS</span>=Header &nbsp; <span style="color:#ff6188">BEG</span>=Order &nbsp; <span style="color:#ff6188">N1</span>=Name &nbsp; <span style="color:#ff6188">N3/N4</span>=Address &nbsp; <span style="color:#ff6188">PO1/PID</span>=Line Item &nbsp; <span style="color:#ff6188">AMT</span>=Total &nbsp;·&nbsp; <code style="color:#fff">*</code> separates fields &nbsp; <code style="color:#fff">~</code> ends segments</div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  var pop = document.getElementById('edi-popover');
+  var check = setInterval(function() {
+    var node = document.querySelector('[id*="flowchart-PO-"]');
+    if (!node) return;
+    clearInterval(check);
+    node.style.cursor = 'pointer';
+    node.addEventListener('mouseenter', function(e) {
+      var rect = node.getBoundingClientRect();
+      pop.style.left = rect.left + 'px';
+      pop.style.top = (rect.bottom + window.scrollY + 8) + 'px';
+      pop.style.display = 'block';
+    });
+    node.addEventListener('mouseleave', function(e) {
+      var to = e.relatedTarget;
+      if (to && (to === pop || pop.contains(to))) return;
+      pop.style.display = 'none';
+    });
+    pop.addEventListener('mouseleave', function() {
+      pop.style.display = 'none';
+    });
+    var xmlPop = document.getElementById('xml-popover');
+    var xmlNode = document.querySelector('[id*="flowchart-XML-"]');
+    if (xmlNode) {
+      xmlNode.style.cursor = 'pointer';
+      xmlNode.addEventListener('mouseenter', function(e) {
+        var rect = xmlNode.getBoundingClientRect();
+        xmlPop.style.left = (rect.right - xmlPop.offsetWidth) + 'px';
+        xmlPop.style.top = (rect.bottom + window.scrollY + 8) + 'px';
+        xmlPop.style.display = 'block';
+      });
+      xmlNode.addEventListener('mouseleave', function(e) {
+        var to = e.relatedTarget;
+        if (to && (to === xmlPop || xmlPop.contains(to))) return;
+        xmlPop.style.display = 'none';
+      });
+      xmlPop.addEventListener('mouseleave', function() {
+        xmlPop.style.display = 'none';
+      });
+    }
+  }, 200);
+});
+</script>
+++++
+
+ルートを実行する前に、XML 出力にあなた自身の販売者情報が含まれるようにデータマッピングをパーソナライズしましょう。
+
+{empty} +
+
+=== データマッピングの探索と変更
+
+`transform-x12` ステップは、Kaoto データマッパーを使用して EDI フィールドを XML に変換します。マッピングがどのように機能するかを確認し、販売者住所をあなた自身の所在地でパーソナライズするために開いてみましょう。
+
+`transform-x12` ルートに切り替えます。
+
+. *Routes* ドロップダウンをクリックします
+. `transform-x12` を選択します
+
+{empty} +
+
+[#kaoto-routes-transform]
+[.bordered]
+image::m1/kaoto-routes-transform.png[width=50%]
+
+[.overlay]
+****
+[.target]
+kaoto-routes-transform
+
+[.arrows]
+{x: 27, y: 22, rot: 220, size: 1} +
+{x: 21, y: 85, rot: 230, size: .9}
+
+[.numbers]
+{x: 42, y: -15, size: 1.5} +
+{x: 38, y: 57, size: 1.5}
+****
+
+{empty} +
+
+これで `transform-x12` ルートが表示されるはずです。
+
+{blank}
+
+[.bordered]
+image::m1/kaoto-transform-x12-route.png[width=80%]
+
+左から右に読むと、ルートは以下のようになります。
+
+* `unmarshal` — X12-850 スキーマを使用して、生の EDI データを構造化されたフォーマットに解析します
+* pass:[<code style="background-color: #4494E5; color: white;">&nbsp;To do: Update&nbsp;</code>] — EDI から XML へのフィールドマッピングが定義されている `kaoto-datamapper` ステップが含まれます
+* `get invoiceid` — （変数設定ステップ）結果として得られる XML から請求書 ID を取得して、後続で使用します
+
+{empty} +
+
+==== * データマッパービュー*
+
+データマッパーは次のように表示されます。左側に *Source* （データの取得元）、右側に *Target* （データのマッピング先）があります。
+
+{blank}
+
+image::m1/kaoto-datamapper-overview.png[width=100%]
+
+{empty} +
+
+==== データマッピングを開いて探索する
+
+. * 次の手順でデータマッピング定義を見つけます。*
++
+[cols="5a,4a", grid=none]
+|===
+|
+--
+{empty} +
+
+. pass:[<code style="background-color: #4494E5; color: white;">&nbsp;To do: Update&nbsp;</code>] コンテナ内の `kaoto-datamapper` ステップをクリックします
+. pass:a[<span {btn-stl-blue}>{map-wrench}  Configure</span>] ボタンをクリックして、データマッパーを開きます
+--
+|
+--
+[.bordered]
+[#kaoto-datamapper-configure]
+image::m1/kaoto-datamapper-configure.png[width=70%]
+
+[.overlay]
+****
+[.target]
+kaoto-datamapper-configure
+
+[.arrows]
+{x: 12, y: 52, rot: 90, size: 1}
+{x: 40, y: 91, rot: 90, size: 1}
+
+[.numbers]
+{x: -22, y: 52, rot: 0, size: 3}
+{x: -1, y: 91, rot: 0, size: 3}
+****
+--
+|===
++
+左側の EDI ソースフィールド（X12_850）が右側の XML ターゲットフィールド（Invoice）に接続されているマッピングが表示されるはずです。
++
+{blank}
++
+[.bordered]
+image::m1/kaoto-datamapper-mappings.png[width=90%]
++
+{empty} +
+
+. * マッピングを探索する*
++
+右側（Target）で、上部付近にある *Seller > Address* セクションを見つけます。各住所フィールドは、元の EDI データから値を抽出する XPath 式を使用してマッピングされています。
++
+{empty} +
+
+. * 販売者情報をパーソナライズする*
++
+この請求書では、 *あなた* が販売者です。そのフィールドをあなた自身の所在地に置き換えましょう。 *Target* の以下のフィールドをハードコードされた値で上書きします。
++
+--
+... `Name` — あなたの会社名または建物名、例: `"My Company Inc"` +
+... `Street` — 番地 +
+... `City` +
+... `State` +
+... `PostalCode`
+--
++
+IMPORTANT: 文字列値は二重引用符で囲む必要があります（例: `"Atlanta"`）。引用符がない場合、データマッパーは値をリテラル文字列ではなく XPath 式として扱います。
++
+{blank}
++
+[TIP]
+--
+.住所が必要ですか？こちらを使用してください。
+[%collapsible]
+====
+`Name`:
+[.copypaste]
+****
+"Georgia World Congress Center"
+****
+
+{blank}
+
+`Street`:
+[.copypaste]
+****
+"285 Andrew Young International Blvd NW"
+****
+
+{blank}
+
+`City`:
+[.copypaste]
+****
+"Atlanta"
+****
+
+{blank}
+
+`State`:
+[.copypaste]
+****
+"Georgia"
+****
+
+{blank}
+
+`PostalCode`:
+[.copypaste]
+****
+"GA 30313"
+****
+====
+--
++
+データマッパーに販売者フィールドのハードコードされた値が表示されるようになりました。
++
+{blank}
++
+[.bordered]
+image::m1/kaoto-datamapper-personalized.png[width=90%]
++
+{empty} +
++
+キャンバスに戻るには、*Design* タブをクリックします。
++
+image::common/kaoto-design-tab.png[width=50%]
++
+{empty} +
+
+. * ルートを実行してテストする*
++
+Dev Spaces 内の VS Code ターミナルで、ルートを実行します。
++
+{blank}
++
+[.copypaste]
+****
+camel run * --dev
+****
++
+[TIP]
+--
+.このコマンドは何をしますか？
+[%collapsible]
+====
+* `camel run` — JBang を使用して Camel 統合を実行します
+* `*` — 現在のディレクトリ内のすべてのソースファイル（ルート、プロパティ、サポートコード）を含めます
+* `--dev` — 開発モードを有効にします。Camel はファイルの変更を監視し、ルートを自動的にリロードします
+====
+--
++
+DevSpaces はポート 8080 が開いていることを検出し、通知を表示します。*Open In New Tab* をクリックして、ブラウザで埋め込まれた Test Shop を開きます。
++
+{blank}
++
+[.bordered]
+image::m1/devspaces-port-notification.png[width=50%]
++
+Test Shop で以下を実行します。
++
+{blank}
++
+[#testshop-order]
+[.bordered]
+image::m1/testshop-order.png[width=60%]
++
+[.overlay]
+****
+[.target]
+testshop-order
+
+[.numbers]
+{x: 82, y: 12, size: 1.5}
+{x: 35, y: 86, size: 1.5}
+{x: 63, y: 58, size: 1.5}
+****
++
+{blank}
++
+--
+. バスケットにアイテムを追加します — 合計金額をメモします
+. *EDI X12 850 Preview* を展開して、生の EDI メッセージを覗いてみます — 完全に理解する必要はありませんが、データ内にアイテム名、数量、合計金額が見つかるかもしれません
+. *Place Order* をクリックします — ショップはあなたの Camel ルートに発注書を送信します
+--
++
+注文が処理されると、Camel は変換された XML を返し、Test Shop がそれを表示します。販売者の住所は元の EDI データと一致しなくなっていることに注意してください。データマッパーで設定したハードコードされた値が反映されています。
++
+{blank}
++
+++++
+<pre style="background-color: #e8f0f8; padding: 14px 20px; line-height: 1.5; white-space: pre; font-family: monospace; font-size: 13px; color: #333; border-radius: 6px">&lt;<span style="color:#555">Seller</span>&gt;
+    &lt;<span style="color:#555">Name</span>&gt;<span style="background-color: #d4e4f4">Georgia World Congress Center</span>&lt;/<span style="color:#555">Name</span>&gt;
+    &lt;<span style="color:#555">Address</span>&gt;
+        &lt;<span style="color:#555">Street</span>&gt;<span style="background-color: #d4e4f4">285 Andrew Young International Blvd NW</span>&lt;/<span style="color:#555">Street</span>&gt;
+        &lt;<span style="color:#555">City</span>&gt;<span style="background-color: #d4e4f4">Atlanta</span>&lt;/<span style="color:#555">City</span>&gt;
+        &lt;<span style="color:#555">State</span>&gt;<span style="background-color: #d4e4f4">Georgia</span>&lt;/<span style="color:#555">State</span>&gt;
+        &lt;<span style="color:#555">PostalCode</span>&gt;<span style="background-color: #d4e4f4">GA 30313</span>&lt;/<span style="color:#555">PostalCode</span>&gt;
+    &lt;/<span style="color:#555">Address</span>&gt;
+    &lt;<span style="color:#555">TaxId</span>&gt;939988477&lt;/<span style="color:#555">TaxId</span>&gt;
+    &lt;<span style="color:#555">IBAN</span>/&gt;
+&lt;/<span style="color:#555">Seller</span>&gt;</pre>
+++++
++
+次に *Check Database* をクリックします。`sql` ステップがルート内でまだ無効化されているため、請求書データは保存されていません。以下のように表示されるはずです。
++
+{blank}
++
+++++
+<div style="display: flex; align-items: center; gap: 14px; padding: 8px 0">
+  <div style="background: linear-gradient(135deg, #6366f1, #8b5cf6); color: white; font-weight: 600; font-size: 14px; padding: 10px 22px; border-radius: 8px; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg> Check Database
+  </div>
+  <span style="display: inline-flex; align-items: center; gap: 6px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-weight: 600; font-size: 14px; padding: 10px 20px; border-radius: 20px; white-space: nowrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg> No record found (Invoice 19462522)</span>
+</div>
+++++
++
+これは予想どおりです。次にデータベースステップを有効にします。
+
+{empty} +
+
+=== SQL ステップを有効にする
+
+変換が機能するようになったので、ルートの次のステップ（請求書データをデータベースに永続化する）を有効にする時が来ました。
+
+*Design* ビューにいることを確認してください。
+
+image::common/kaoto-design-tab.png[width=50%]
+
+{empty} +
+
+. * メインフローに戻る*
++
+*Routes* ドロップダウンから pass:[<span style="display: inline-flex; align-items: center; gap: 6px; border: 1px solid #ccc; border-radius: 6px; padding: 4px 12px; font-family: monospace; font-size: 13px; background: #fff"><span style="font-size: 15px">&#x2630;</span> service-x12 <span style="background: #e8e8e8; border-radius: 10px; padding: 1px 8px; font-size: 11px">1/5</span> &#x25BE;</span>] を選択します。
++
+{empty} +
+
+. *`sql` ステップを有効にする*
++
+--
+. `sql` ステップにカーソルを合わせます — その上にツールバーが表示されます
+. *Enable step* ボタン（チェックマークアイコン）をクリックします
+
+{empty} +
+
+[#kaoto-enable-step]
+[.bordered]
+image::m1/kaoto-enable-step.png[width=50%]
+
+[.overlay]
+****
+[.target]
+kaoto-enable-step
+
+[.arrows]
+{x: 35, y: 15, rot: -130, size: 1}
+
+[.numbers]
+{x: 40, y: 68, size: 2.5}
+{x: 60, y: -18, size: 2.5}
+****
+
+Camel は `--dev` モードで実行されているため、ルートは新しいステップがアクティブになった状態で自動的にリロードされます。
+--
++
+{empty} +
+
+. * 新しい注文を行う*
++
+Test Shop に戻り、新しい注文を行います。ルートは EDI を変換し、データをデータベースに挿入するようになりました。
++
+{empty} +
+
+. * データベースを確認する*
++
+今回は *Check Database* をクリックします — 請求書が保存されているはずです。
++
+{blank}
++
+++++
+<div style="display: flex; align-items: center; gap: 14px; padding: 8px 0">
+  <div style="background: linear-gradient(135deg, #6366f1, #8b5cf6); color: white; font-weight: 600; font-size: 14px; padding: 10px 22px; border-radius: 8px; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg> Check Database
+  </div>
+  <span style="display: inline-flex; align-items: center; gap: 6px; background: #f0fdf4; border: 1px solid #bbf7d0; color: #16a34a; font-weight: 600; font-size: 14px; padding: 10px 20px; border-radius: 20px; white-space: nowrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg> Record found (Invoice 71960809)</span>
+</div>
+++++
+
+{empty} +
+
+=== S3 ストレージステップを有効にする
+
+ルートの最後のステップは、XML から PDF 請求書を生成し、S3 オブジェクトストレージにアップロードします。
+
+{empty} +
+
+. *`store-pdf-s3` ステップを有効にする*
++
+以前と同様に、`store-pdf-s3` ステップにカーソルを合わせて *Enable step* ボタン（チェックマークアイコン）をクリックします。ルートは自動的にリロードされます。
++
+{empty} +
++
+すべてのステップが有効になると、完全な取り込みフローがアクティブになります。
++
+{blank}
++
+[.bordered]
+image::m1/kaoto-service-x12-all-enabled.png[width=90%]
++
+[TIP]
+--
+.`store-pdf-s3` は何をしますか？
+[%collapsible]
+====
+*Routes* ドロップダウンから選択してサブルートを確認します。XML 請求書から PDF を生成するために XSLT テンプレートを適用し、S3 オブジェクトストレージにアップロードし、ドキュメントへの事前署名付きリンクを返します。
+
+[.bordered]
+image::m1/kaoto-store-pdf-s3-route.png[width=90%]
+====
+--
++
+{empty} +
+
+. * 新しい注文を行う*
++
+Test Shop に戻り、別の注文を行います。今回は、完全なフローが実行されます。変換、データベース挿入、PDF 生成、S3 アップロードです。Test Shop は生成された請求書へのリンクを含む確認を表示します。
++
+{blank}
++
+++++
+<div style="background: #f8f8f8; border: 1px solid #e0e0e0; border-radius: 12px; max-width: 480px; font-family: sans-serif; overflow: hidden">
+  <div style="display: flex; align-items: center; gap: 8px; color: #3a7d44; font-weight: 700; font-size: 17px; padding: 16px 24px; border-bottom: 1px solid #e0e0e0">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px">
+      <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline>
+    </svg>
+    Invoice Generated
+  </div>
+  <div style="padding: 24px; text-align: center">
+    <p style="color: #555; font-size: 15px; margin: 0 0 20px 0">Your order has been processed and an invoice is ready.</p>
+    <div style="display: inline-flex; align-items: center; gap: 8px; background: #3a7d44; color: white; font-weight: 700; font-size: 15px; padding: 12px 28px; border-radius: 8px">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline>
+      </svg>
+      View Invoice (PDF)
+    </div>
+    <div style="color: #aaa; font-size: 13px; font-family: monospace; margin-top: 10px">invoice_66507812.pdf</div>
+    <div style="margin-top: 16px">
+      <div style="display: inline-flex; align-items: center; gap: 8px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: white; font-weight: 700; font-size: 15px; padding: 12px 28px; border-radius: 8px">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
+        Check Database
+      </div>
+    </div>
+  </div>
+</div>
+++++
++
+{empty} +
++
+*View Invoice (PDF)* をクリックしてブラウザで開きます。Seller セクションにはデータマッパーで入力した値が表示されるはずです。
++
+{blank}
++
+++++
+<div style="background: #fff; border: 1px solid #ddd; border-radius: 4px; padding: 20px 28px; max-width: 380px; font-family: sans-serif; color: #222; line-height: 1.6">
+  <div style="display: flex; align-items: center; margin-bottom: 8px; margin-left: 38px">
+    <div style="width: 28px; height: 14px; background: #aaa; border-radius: 2px; margin-right: 10px; margin-left: -38px"></div>
+    <span style="font-weight: bold; font-size: 15px">Seller:</span>
+  </div>
+  <div style="font-size: 14px; margin-left: 38px">
+    Georgia World Congress Center<br/>
+    285 Andrew Young International Blvd NW<br/>
+    Atlanta, Georgia GA 30313
+  </div>
+</div>
+++++
+
+{empty} +
+
+完了したら、ターミナルで kbd:[Ctrl+C] を押して Camel を停止します。
+
+{empty} +
+
+[.verification]
+****
+PDF にあなたがパーソナライズした販売者住所が表示されていますか？
+
+[.success]
+完全な取り込みフローが機能しています。EDI 変換、データベースストレージ、PDF 生成がすべて接続されました。デプロイの準備が整いました。
+
+[.fail]
+データマッパーの値を確認し、保存後に Camel がリロードされたことを確認してください。リクエストを再度送信してみてください。
+****

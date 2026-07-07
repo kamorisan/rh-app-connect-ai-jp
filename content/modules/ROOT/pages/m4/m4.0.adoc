@@ -1,0 +1,97 @@
+:imagesdir: ../../assets/images
+:page-time: 3
+include::partial$style.adoc[]
+
+[id='lab4-ai-customer-support']
+== Lab 4 - AI カスタマーサポート
+
+自然言語チャットに基づいてバックエンドアクションを調整する AI エージェントを使用します。Agentic Apache Camel と Model-as-a-Service (MaaS) によって実現されています。
+
+{empty} +
+
+推奨: +
+--
+* 最適な体験のために、ストーリーラインに沿って以下のモジュールを先に完了してください。
++
+image::m4/prereq.png[width=75%]
+
+{empty} +
+--
+
+* ビジネスニーズ*
+
+顧客が購入注文について連絡してくる場合、詳細の更新、商品の返品、または不一致の解決など、サポートエージェントは従来、リクエストに対応するために複数のバックエンドデータベースやファイルシステムを手動で操作する必要がありました。これは遅く、エラーが発生しやすく、エージェントと顧客の両方にとってストレスになります。これらのケースを処理するための、より速く、摩擦のない方法が必要です。
+
+{empty} +
+
+* 技術的ソリューション*
+
+サポートエージェントは、Rocket.Chat ウィンドウ内で自然言語を使用して AI ボットと直接やり取りします。Agentic Apache Camel と Model-as-a-Service (MaaS) によって動作する AI は、スマートアシスタントとして機能します。エージェントのリクエストを解釈し、どのツールを呼び出すかを自律的に決定し、データベースを更新し、修正された請求書を S3 ストレージに再生成します。これにより、解決時間が大幅に短縮され、サポートチームの手作業による「椅子回転」タスクが排除されます。
+
+{empty} +
+
+* 仕組み*
+
+[.mermaid]
+----
+flowchart LR
+
+    Agent -->|① message| RC <-->|② forward| INTLabel
+
+    INTLabel -- ⑤ reply--> RC
+
+    RC -- ⑥ response --> Agent
+
+    INTLabel <--> |"③ reason"| MaaSLabel
+    INTLabel --> |"④ tool calls\n(MCP)"| ToolsInner
+
+    INTLabel[⚙️ <span style='font-weight:bold;font-size:1.2em;color: #EE0000'>Agentic Integration\n</span><p style='margin-top:5px'/><div style='border: solid 1px red; padding: 10px;background-color: #fce4e4'><div style='padding: 5px 0px 5px 25px;text-align:left;color: black;'>• AI reasoning<br>• Tool calling<br>• Integrations</div></div>\n]
+
+    subgraph ToolsLabel ["MCP & Backend Systems&nbsp;&nbsp;"]
+        subgraph ToolsInner [" "]
+            direction LR
+            DB ~~~ S3 ~~~ HD
+        end
+    end
+
+    subgraph MaaSLabel [" "]
+        MaaS
+    end
+
+    Agent@{ img: "../_images/common/agent-icon.svg", label: "Support Agent", pos: "b", h: 80, w: 80, constraint: "on" }
+    RC@{ img: "../_images/m4/rocketchat-icon.svg", label: "Rocket.Chat", pos: "b", h: 80, w: 80, constraint: "on" }
+    MaaS@{ img: "../_images/common/ai-model-icon.svg", label: "AI Model", pos: "b", h: 80, w: 80, constraint: "on" }
+    DB@{ img: "../_images/common/database-icon.svg", label: "Database", pos: "b", h: 70, w: 70, constraint: "on" }
+    S3@{ img: "../_images/common/s3-icon.svg", label: "S3 / ODF", pos: "b", h: 70, w: 70, constraint: "on" }
+    HD@{ img: "../_images/common/helpdesk-icon.svg", label: "HelpDesk", pos: "b", h: 70, w: 70, constraint: "on" }
+
+    style Agent fill:none,stroke:none
+    style RC fill:none,stroke:none
+    style MaaS fill:none,stroke:none
+    style DB fill:none,stroke:none
+    style S3 fill:none,stroke:none
+    style HD fill:none,stroke:none
+    style INTLabel fill:none,stroke:none
+    style MaaSLabel fill:none,stroke:none
+    style ToolsLabel fill:none,stroke:none,color:#EE0000,font-weight:bold
+    style ToolsInner fill:#fce4e4,stroke:#EE0000
+----
+
+
+AI エージェントは推論ループに従います。MaaS 経由で LLM に相談し、どのアクションを実行するかを決定します。次に Camel は *MCP* を介して適切なツールを実行し(データベースの更新、S3 での PDF 請求書の再生成)、結果を LLM にフィードバックし、最終的な回答を Rocket.Chat のサポートエージェントに返します。
+
+[NOTE]
+====
+*MCP とは?* Model Context Protocol (MCP) は、AI エージェントが外部システム(データベース、API、ファイルストレージなど)と一貫したツールセットを使用してやり取りできるようにするオープン標準です。この Lab では、Apache Camel が MCP サーバーを実装し、バックエンドアクション(データベースの更新、S3 へのアップロードなど)を呼び出し可能なツールとして公開します。AI モデルは、ユーザーの自然言語リクエストに基づいて、どのツールを呼び出すかを決定します。
+====
+
+{empty} +
+
+* この Lab で実施すること:*
+
+. * 環境のセットアップ* — 作業フォルダを準備し、AI エージェントを設定します。
+. * エージェントの開発* — 基本的なルートから完全にツールを装備した状態まで、AI エージェントを段階的に有効化します。
+. * フローの完成* — Rocket.Chat、AI エージェント、データベース、S3 ストレージをリンクする統合を完成させます。
+. * フローのテスト* — 顧客/エージェントのやり取りをシミュレートし、結果を検証します。
+
+{empty} +

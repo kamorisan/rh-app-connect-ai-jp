@@ -1,0 +1,442 @@
+:imagesdir: ../../assets/images
+:page-time: 8
+include::partial$style.adoc[]
+
+[id="kafka-to-rocketchat"]
+== Kafka から Rocket.Chat へ
+
+_Matrix_ と _Rocket.Chat_ を双方向に橋渡しするには、4つのフローが必要です（序文で説明したとおり）。顧客のメッセージをサポート担当者に運ぶパスだけで、2つのフローが必要です。
+
+* * フロー 1* — Matrix から Kafka へ _(事前設定済み)_
+* * フロー 2* — Kafka から Rocket.Chat へ ✏️ _(これを構築します)_
+
+NOTE: 4つのフローはすべて同じパターンに従います。1つ構築すれば、残りはほぼ同一です。Lab を短く保つため、フロー 2 のみを手作業で構築します。残りの3つは最後に利用可能にして有効化します。
+
+[.mermaid]
+----
+flowchart LR
+    MX -->|"flow 1"| K --> F2 --> RC
+
+    MX@{ img: "../_images/common/element-icon.svg", label: "Matrix", pos: "b", h: 100, w: 80, constraint: "on" }
+    K@{ img: "../_images/common/kafka-icon.svg", label: "Kafka", pos: "b", h: 100, w: 80, constraint: "on" }
+    RC@{ img: "../_images/m4/rocketchat-icon.svg", label: "Rocket.Chat", pos: "b", h: 100, w: 100, constraint: "on" }
+
+    F2["✏️ flow 2"]
+
+    style MX fill:none,stroke:none
+    style K fill:none,stroke:none
+    style RC fill:none,stroke:none
+    style F2 fill:#fff3e0,stroke:#fb8c00,stroke-width:2px,color:#e65100,font-size:14px
+
+    linkStyle 0 stroke:#ccc,stroke-width:1px
+    linkStyle 1 stroke:#d32f2f,stroke-width:2px
+    linkStyle 2 stroke:#d32f2f,stroke-width:2px
+----
+
+リスナー側を構築します。これは、_Kafka_ からイベントを受け取り、_Rocket.Chat_ に配信するフローです。これが配置されると、_Kafka_ トピックに届いたメッセージは自動的にサポート担当者に届きます。
+
+{empty} +
+
+
+=== Camel ルートを開く
+
+ディレクトリツリーで以下のリソースを見つけます。
+
+* `k2r.camel.yaml`
++
+クリックして _Kaoto_ で開きます。
++
+[TIP]
+--
+.Kaoto は初めてですか?
+[%collapsible]
+====
+include::../_shared/kaoto-intro.adoc[]
+====
+--
+
+{empty} +
+
+フローはすでに準備されています。3つの領域を埋めるだけです。
+
+. _Kafka_ をソースシステムとして定義する
+. ループバックイベントを防ぐフィルタを定義する
+. _Kafka_ イベントを _Rocket.Chat_ 用に変換するデータマッピングを定義する
+
+{blank}
+
+下の図は、焦点となる領域を強調しています。
+
+// image::m3/flow-k2r-todo.jpg[width=80%]
+
+{empty} +
+
+[#flow-k2r-todo-new]
+[.bordered]
+image::m3/flow-k2r-todo-new.png[width=90%]
+
+[.overlay]
+****
+[.target]
+flow-k2r-todo-new
+
+[.arrows]
+{x: 10, y: 72, rot: 0, size: 1, color: "red"}
+{x: 33, y: 26, rot: 220, size: 1, color: "red"}
+{x: 61.5, y: 68, rot: 0, size: 1, color: "red"}
+
+[.numbers]
+{x: 10, y: 117, size: 1.2, color: "red"} +
+{x: 40.5, y: -8, size: 1.2, color: "red"} +
+{x: 61.5, y: 117, size: 1.2, color: "red"}
+****
+
+
+{empty} +
+{empty} +
+
+[NOTE]
+--
+* ループバックイベントとは何ですか?*
+
+すべてのシステムは単一の _Kafka_ トピックに発行し、そこから受信します。つまり、_Rocket.Chat_ から送信されたメッセージは、このフローが消費しているのと同じトピックに到達し、そのまま戻ってくる可能性があります。
+
+[.mermaid]
+----
+flowchart LR
+    RC -->|"メッセージ"| K -->|"❌ 同じイベント"| RC
+
+    RC@{ img: "../_images/m4/rocketchat-icon.svg", label: "Rocket.Chat", pos: "b", h: 100, w: 100, constraint: "on" }
+    K@{ img: "../_images/common/kafka-icon.svg", label: "Kafka topic", pos: "b", h: 100, w: 80, constraint: "on" }
+
+    style RC fill:none,stroke:none
+    style K fill:none,stroke:none
+
+    linkStyle 0 stroke:#66bb6a,stroke-width:2px
+    linkStyle 1 stroke:#d32f2f,stroke-width:2px,stroke-dasharray:5
+----
+
+定義するフィルタは、各イベントの `source` フィールドをチェックし、_Rocket.Chat_ から発生したものをブロックすることで、これを防ぎます。
+--
+
+{empty} +
+
+=== Kafka をソースシステムとして定義する
+
+フローの最初のステップは、イベントが到着する元として _Kafka_ を定義する場所です。
+
+NOTE: _OpenShift_ ネームスペースには、すぐに使用できる _Streams for Apache Kafka_ クラスター（_Kafka_）がすでに含まれています。
+
+1. pass:[<span style="color: #B0380C;">&#x2757; To do: Kafka</span>] ステップにカーソルを合わせて、フローティングの {nbsp}{btn-replace}{nbsp} ボタン（ステップを置換）をクリックします。
+1. {ui-filter} に `Kafka` と入力して見つけ、_Kafka_ コンポーネントを選択します。
+1. _Kafka_ ステップをクリックして設定パネルを開きます。
+1. `All` 設定タブを選択します。
+1. 以下の2つのプロパティを設定します。
++
+（上部の {ui-filter} を使用して、それぞれをすばやく見つけます）
++
+image::m3/kaoto-kafka-steps.png[width=100%]
++
+`Topic`:
++
+[.copypaste]
+****
+myroom
+****
++
+`Brokers`:
++
+[.copypaste]
+****
+my-cluster-kafka-bootstrap:9092
+****
++
+{empty} +
++
+TIP: 設定パネルの外側をクリックすると閉じます。
+
+{empty} +
+
+=== フィルタを定義する
+
+_Kafka_ から到着するイベントは、任意のソースシステムから発生する可能性があります。フィルタがないと、元々 _Rocket.Chat_ から送信されたメッセージが _Kafka_ を経由して _Rocket.Chat_ に押し戻され、ループが発生します。
+
+  * _Rocket.Chat -> Kafka -> Rocket.Chat_ ⟵ ループバック!
+
+{blank}
+
+フィルタは、イベントがどこから来たかをチェックすることで、これを防ぎます。
+
+[cols="3a,6a"]
+|===
+|
+[.bordered]
+[#kaoto-datamapper-configure]
+image::m3/kaoto-filter-config.png[width=100%]
+
+[.overlay]
+****
+[.target]
+kaoto-datamapper-configure
+
+[.numbers]
+{x: 43, y: 41, size: 4}
+{x: 80, y: 29, size: 4}
+{x: 80, y: 86, size: 4}
+****
+|
+
+1. バー pass:[<code style="background-color: #B0380C; color: white;">&nbsp;To do: Filter&nbsp;</code>] をクリックします
+
+1. `Required` タブが選択されていることを確認します。デフォルトで `JQ` 式言語が選択されているはずです。
++
+{blank}
++
+1. 以下の式をコピーして貼り付けます。
++
+{blank}
++
+[.copypaste]
+****
+pass:[.source \| test("rocketchat")]
+****
++
+NOTE: この式は、_Kafka_ イベントから `source` フィールドを取得し、_Rocket.Chat_ から発生したかどうかをチェックします。_Rocket.Chat_ からのイベントは、ループバックを防ぐためにフィルタリングされます。
+
+|===
+
+{empty} +
+
+=== データ変換を定義する
+
+_Kafka_ から到着するデータは、共通のスキーマを使用しています。これを _Rocket.Chat_ が期待する形式にマッピングする必要があります。
+
+{empty} +
+
+. Camel ルートに Kaoto データ変換ステップを含める
++
+--
+Kaoto から:
+
+. pass:[<code style="background-color: #4494E5; color: white;">&nbsp;To do: Map...&nbsp;</code>] ステップ内の kbd:[+] ボタンをクリックします
+. {ui-filter} に `mapper` と入力して、_Kaoto DataMapper_ を見つけます
+. _Kaoto DataMapper_ タイルをクリックします
+. マッパーをクリックして設定パネルを開きます
+. pass:a[<span {btn-stl-blue}>{map-wrench}  Configure</span>] ボタンをクリックします
++
+image::m3/kaoto-datamapper-steps.png[width=100%]
+
+--
++
+{empty} +
++
+これが Data Mapper ビューです。左側が *Source*（データの送信元）、右側が *Target*（データのマッピング先）です。
++
+image::m1/kaoto-datamapper-overview.png[width=90%]
++
+{empty} +
+
+. 次に、入力と出力を定義します
++
+--
+DataMapper エディタから、ソース（左）とターゲット（右）を定義します。
+
+[cols="1a,1a", options="header"]
+|===
+| Source（左パネル）
+| Target（右パネル）
+
+|
+. **Body** で kbd:[{map-att}]（スキーマをアタッチ）をクリックします
+. pass:a[<span {btn-stl-blue-outline}>{map-upload} Upload schema file(s)</span>] をクリックします
+. {ui-filter} に `common` と入力します
+. `support/schemas/*common.json*` にチェックを入れ、pass:[<code style="background-color: #4494E5; color: white;">OK</code>] をクリックします
+. pass:a[<span {btn-stl-blue}>Attach</span>] をクリックします
+
+|
+. kbd:[{map-att}]（スキーマをアタッチ）をクリックします
+. pass:a[<span {btn-stl-blue-outline}>{map-upload} Upload schema file(s)</span>] をクリックします
+. {ui-filter} に `rocket` と入力します
+. `support/schemas/*rocketchat-out.json*` にチェックを入れ、pass:[<code style="background-color: #4494E5; color: white;">OK</code>] をクリックします
+. pass:a[<span {btn-stl-blue}>Attach</span>] をクリックします
+
+|===
+--
++
+{empty} +
+
+. データマッピングルールを定義します
++
+以下の値をコピーして貼り付け（*Target* に）、指定されたフィールドエントリを定義します。
++
+... `string[@key = channel]`:
++
+[.copypaste]
+****
+[.path]
+/roomid
+
+[.default]
+room11
+
+"REPLACE"
+****
++
+--
+.値を貼り付けるには:
+[caption=]
+====
+kbd:[⠇] をクリックして kbd:[Add selector expression] を選択します。以下のようになります。
+
+image::m3/mapper-add-expression.jpg[width=70%]
+====
+--
++
+{blank}
++
+... `string[@key = text]`:
++
+[.copypaste]
+****
++++concat("*",/fn:map/fn:string[@key='user'], "@", /fn:map/fn:string[@key='source'],":* ", /fn:map/fn:string[@key='text'])+++
+****
++
+マッピングのレンダリングは次のようになります。
++
+[.bordered]
+image::m3/mapping-kafka-rocketchat.png[width=80%]
++
+{empty} +
+
+キャンバスに戻るには、*Design* タブをクリックします。
+
+image::common/kaoto-design-tab.png[width=50%]
+
+{empty} +
+
+完成したフローは次のようになります。
+
+[.bordered]
+image::m3/flow-k2r-complete.png[width=90%]
+
+{empty} +
+
+=== フローをローカルでテストする
+
+_Camel JBang_ を使用してバックグラウンドでプロセスを実行します。
+
+{blank}
+
+[.copypaste]
+****
+labrun k2r --background
+****
+
+[TIP]
+--
+.このコマンドは何をしますか?
+[%collapsible]
+====
+`labrun` は、背後で Camel JBang を実行する Lab ヘルパーです。上記のコマンドは以下と同等です。
+
+* `camel run --name k2r` — `k2r` という名前の統合を実行します
+* `--source-dir k2r` — `k2r` ディレクトリからルートファイルをロードします
+* `--local-kamelet-dir ../support/kamelets` — Rocket.Chat 用のものを含む、カスタム Kamelet（コネクタ）をロードします
+* `--background` — プロセスをバックグラウンドで実行し、ターミナルで作業を続けられるようにします
+====
+--
+
+{empty} +
+
+プロセスが実行中であることを確認します。
+
+{blank}
+
+[.copypaste]
+****
+camel get
+****
+
+{blank}
+
+プロセスが `Running` ステータスになっているはずです。
+
+++++
+<pre style="background-color: #272822; padding: 10px 15px; line-height: 1.4; white-space: pre-wrap; font-family: monospace; font-size: 14px; color: white">  PID   NAME  CAMEL   PLATFORM  PROFILE  READY  STATUS   RELOAD  AGE  ROUTE  MSG/S  TOTAL  FAIL  INFLIGHT  LAST  SINCE-LAST
+ 16763  k2r   4.18.0  Camel     dev       1/1   Running     0/0  16s    1/1   0.00      0     0         0             -/-/-</pre>
+++++
+
+{empty} +
+
+テストメッセージを送信する前に、_Rocket.Chat_ が開いていて、指定されたルームにいることを確認してください。まだログインしていない場合は、xref:m2/m2.2.adoc[Rocket.Chat プラットフォームオンボーディング,window=_blank] の手順に従ってください。
+
+準備ができたら、_Kafka_ にテストメッセージを送信します。
+
+{blank}
+
+[.copypaste]
+****
++++camel cmd send k2r --body \
+'{
+  "user":   "test",
+  "source": "test",
+  "text":   "test message"
+}'+++
+****
+
+[TIP]
+--
+.このコマンドは何をしますか?
+[%collapsible]
+====
+* `camel cmd send` — 実行中の Camel プロセスにメッセージを送信します
+* `k2r` — ターゲットプロセスの名前
+* `--body '{...}'` — Kafka イベントをシミュレートする JSON ペイロード。`user`、`source`、`text` のみが必要です。ターゲットチャネルはマッピングにハードコードされています
+====
+--
+
+{empty} +
+
+_Rocket.Chat_ ルームを開いて、着信メッセージを確認します。次のようなものが表示されるはずです。
+
+{empty} +
+
+:fig-avatar: U
+:fig-sender: {username}
+:fig-time: 3:42 PM
+:fig-msg: pass:[<b>test@test:</b> test message]
+include::_figures/rc-message.adoc[]
+
+{empty} +
+
+メッセージを確認したら、バックグラウンドプロセスを停止します。
+
+{blank}
+
+[.copypaste]
+****
+camel stop
+****
+
+[TIP]
+--
+.このコマンドは何をしますか?
+[%collapsible]
+====
+* `camel stop` — _Camel JBang_ で開始されたすべての実行中の Camel プロセスを停止します
+* `camel get` で何も実行されていないことを確認できます
+====
+--
+
+{empty} +
+
+[.verification]
+****
+_Rocket.Chat_ ルームでテストメッセージが表示されましたか?
+
+[.success]
+フローは機能しています。_Kafka_ から _Rocket.Chat_ へのルートがイベントを受信して配信しています。フローがローカルで検証されたので、次は _OpenShift_ にデプロイします。
+
+[.fail]
+Camel ルート定義を確認し、ターミナルでエラーを確認してください。
+****

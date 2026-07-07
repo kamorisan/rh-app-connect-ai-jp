@@ -1,0 +1,73 @@
+:imagesdir: ../../assets/images
+:page-time: 1
+include::partial$style.adoc[]
+
+[id="rocketchat-chat"]
+== Rocket.Chat プラットフォームオンボーディング
+
+TIP: link:https://www.rocket.chat/[_Rocket.Chat_,window="_blank"] に馴染みがない場合、これは厳格なデータ保護基準を持つオープンソースの通信プラットフォームです。Web、デスクトップ、モバイルデバイス間で、同僚、他社、顧客とのリアルタイムな会話を可能にします。
+
+{empty} +
+
+=== Rocket.Chat ルームに参加する
+
+{blank}
+
+. _Rocket.Chat_ の Web クライアントを開く
++
+以下のリンクをクリックして、_Rocket.Chat_ のログインページを開きます（新しいタブで開きます）。
++
+--
+- link:{url-rocketchat}[Rocket.Chat ログインページ,window="_blank"]
+--
++
+{empty} +
+
+. 以下のように、認証情報の入力を求められます。
++
+image::m2/rchat-login-credentials.png[width=50%]
++
+{blank}
++
+====
+. 以下を入力します。
++
+* **Email or username**
++
+[.copypaste]
+****
+{user-username}
+****
++
+* **Password**
++
+[.copypaste]
+****
+[.path]
+/credentials/im
+
+[.default]
+password
+
+REPLACE
+****
++
+{empty} +
++
+. 次に、**_"Login"_** をクリックします
+====
++
+{empty} +
+
+. ログインすると、_Rocket.Chat_ のホームページが表示され、画面左側のパネルにルームが表示されます。以下のようになります。
++
+image::m2/rchat-room.png[width=60%]
+
+{empty} +
+
+[.verification]
+****
+_Rocket.Chat_ ルームに正常に参加できましたか?
+****
+
+{empty} +

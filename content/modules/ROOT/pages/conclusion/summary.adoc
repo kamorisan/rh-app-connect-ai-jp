@@ -1,0 +1,50 @@
+:imagesdir: ../../assets/images
+include::partial$style.adoc[]
+
+== ワークショップのまとめ
+
+{banner-work-in-progress}
+
+このワークショップを終えることで、{corp} がハイブリッドクラウド環境全体でアプリケーションの接続性、セキュリティ、可観測性を近代化する上で大きな進歩を遂げることができました。
+
+OpenShift、Red Hat Service Interconnect、OpenShift Service Mesh、Red Hat Connectivity Link を活用することで、{corp} は以下を実現しました。
+
+. *Red Hat Service Interconnect でオンプレミスとクラウドのワークロードをブリッジ*
++
+{corp} は、OpenShift 上で動作するクラウドベースのサービスを、Red Hat Enterprise Linux (RHEL) 上でホストされているオンプレミスのデータベースに安全に接続しました。Virtual Application Networks と環境変数を使用することで、cars、flights、hotels、insurances などのサービスがレガシーデータにシームレスかつ安全にアクセスできるようになりました。
+
+
+. *OpenShift Service Mesh でマイクロサービス通信をセキュア化*
++
+自動的な sidecar インジェクションと Kiali による可観測性により、{corp} はサービス間のインタラクションに対する可視性と制御を獲得しました。きめ細かいアクセスポリシーにより、discounts などの認可されたサービスのみが認可されたサービスから到達可能となり、ゼロトラストの原則を強化しました。
+
+
+. * より安全なリリースのために Progressive Delivery を採用*
++
+canary デプロイメントを使用して、{corp} は discounts サービスの新バージョンを段階的にロールアウトし、Kiali で動作とトラフィックを注意深く監視しました。これにより、リスクが軽減され、本番環境での変更に対する信頼が向上しました。
+
+
+. *Red Hat Connectivity Link で外部アクセスを簡素化*
++
+プラットフォームエンジニアは、DNS、TLS、認証、レート制限を備えたセキュアな Gateway を実装しました。開発者は HTTPRoute を定義し、カスタムポリシーを適用することで、コアシステムを危険にさらすことなく、外部パートナーにサービスを安全に公開できるようになりました。
+
+
+. *Grafana Dashboard でプロアクティブな可観測性を実現*
++
+カスタマイズされた Grafana ダッシュボードにより、API パフォーマンス、レイテンシ、システムヘルスに関するリアルタイムの可視性が提供されました。これらのインサイトは、運用チーム、開発チーム、ビジネスチームがアプリケーションスタックを管理・改善する上で役立ちました。
+
+
+これらの機能強化により、{corp} はハイブリッド環境全体で安全かつ効率的に運用できる体制を整え、成長、イノベーション、将来的な統合に対応する準備が整いました。
+
+//TODO
+// == Next steps
+
+// You can setup this workshop in your cluster as well. git clone https://github.com/app-connectivity-workshop/acw-ansible and run the Ansible playbook
+
+== リソース
+
+* https://developers.redhat.com/products/service-interconnect/overview[Red Hat Service Interconnect on Red Hat Developers, window=_blank]
+
+* https://kiali.io/[More information about Kiali, window=_blank] | https://docs.redhat.com/en/documentation/red_hat_openshift_service_mesh/3.0/html/observability/kiali-operator-provided-by-red-hat[Kiali Operator provided by Red Hat, window=_blank]
+
+* https://www.redhat.com/en/topics/security/what-is-zero-trust[What is Zero Trust ?, window=_blank]  

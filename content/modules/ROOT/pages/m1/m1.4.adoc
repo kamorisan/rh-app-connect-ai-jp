@@ -1,0 +1,10 @@
+:imagesdir: ../../assets/images
+:page-time: 1
+include::partial$style.adoc[]
+
+[id='lab3-test-deploy']
+== テストとデプロイ
+
+取り込みフローを実装したので、ローカルで実行して検証し、その後 OpenShift にデプロイします。
+
+{empty} +

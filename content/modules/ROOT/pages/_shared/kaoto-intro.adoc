@@ -1,0 +1,19 @@
+このワークショップで編集する処理フローのほとんどは、Apache Camel のビジュアル統合デザイナーである *Kaoto* を使用します。Kaoto は VS Code 拡張機能で、Camel 定義をグラフィカルにレンダリングするため、YAML を手動で編集することなくルートを設計・設定できます。
+
+NOTE: Kaoto 拡張機能は、Dev Spaces 環境にすでにプリインストールされています。
+
+image::common/vs-code-kaoto.png[width=40%]
+
+
+Kaoto は、以下のようなタスクを支援します。
+
+* Camel ルートの定義
+* Kamelet の定義
+* データ変換の定義
+* EIP (Enterprise Integration Patterns) の適用
+
+{empty} +
+
+以下は Kaoto キャンバスの外観です。ルート内の各ステップは、クリックして設定できるビジュアルノードとしてレンダリングされます。
+
+image::common/kaoto-overview.png[width=100%]

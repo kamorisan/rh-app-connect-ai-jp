@@ -1,0 +1,63 @@
+:imagesdir: ../../assets/images
+:page-time: 2
+include::partial$style.adoc[]
+
+[id='messaging-access']
+== Lab 2 - メッセージングアクセス
+
+このワークショップで使用する2つのメッセージングプラットフォーム、Matrix と Rocket.Chat に慣れ親しみ、両方にログインして、統合の演習に備えましょう。
+
+{empty} +
+
+推奨事項: +
+--
+* 最良の体験のため、ストーリーに沿って以下のモジュールを先に完了してください。
++
+image::m2/prereq.png[width=50%]
+
+{empty} +
+--
+
+NOTE: Matrix と Rocket.Chat は Slack、Telegram、WhatsApp と同様のメッセージングプラットフォームです。このワークショップでこれらを使用するのは、OpenShift 上でセルフホストできるため、外部アカウントが不要だからです。
+
+{empty} +
+
+=== メッセージングシナリオ
+
+発注を行った顧客は、カスタマーサポートに連絡を取る必要があるかもしれません。苦情、商品の返品依頼、既存注文の変更など、さまざまな理由が考えられます。一方で、サポート担当者は彼らを支援する準備ができています。
+
+興味深いのは、それぞれの側が異なるメッセージングプラットフォームを使用していることです。
+
+* *Matrix* — 顧客が問い合わせを送信するために接続する場所
+* *Rocket.Chat* — サポート担当者が作業し、応答する場所
+
+[TIP]
+--
+.これらのプラットフォームとは何ですか?
+[%collapsible]
+====
+*Matrix* はリアルタイムの分散型通信のためのオープン標準および通信プロトコルです。異なるサービスプロバイダー間でシームレスに機能します。
+
+*Rocket.Chat* は厳格なデータ保護基準を持つオープンソースの通信プラットフォームです。Web、デスクトップ、モバイルデバイス間で、同僚、他社、顧客とのリアルタイムな会話を可能にします。
+====
+--
+
+今後のモジュールでは、Apache Camel と Kafka を使用して、両プラットフォームを橋渡しする統合を構築します。これにより、一方で送信されたメッセージが、もう一方にシームレスに表示されるようになります。
+
+[.mermaid]
+----
+flowchart LR
+    C([顧客]) --> MX
+    MX <-->|"メッセージ"| Integration(統合) <-->|"メッセージ"| RC
+    RC --> A([サポート担当者])
+
+    MX@{ img: "../_images/common/element-icon.svg", label: "Matrix", pos: "b", h: 100, w: 80, constraint: "on" }
+    RC@{ img: "../_images/m4/rocketchat-icon.svg", label: "Rocket.Chat", pos: "b", h: 100, w: 100, constraint: "on" }
+
+    style MX fill:none,stroke:none
+    style RC fill:none,stroke:none
+----
+
+両プラットフォームは OpenShift 上にデプロイされており、Web アクセスが可能なため、ブラウザから直接対話できます。次のページでは、それぞれにログインする手順をご案内します。統合作業が始まる前に準備を整えましょう。
+
+{empty} +

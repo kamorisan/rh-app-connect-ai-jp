@@ -1,0 +1,223 @@
+:imagesdir: ../../assets/images
+:page-time: 3
+include::partial$style.adoc[]
+
+[id='lab5-govern-ai-consumption']
+== Lab 5 - LLM ガバナンス
+
+Connectivity Link を使用して LLM エンドポイントの前にガバナンス層を配置します。複数のサービスティアにわたって API key 認証とトークンベースのレート制限を適用します。
+
+{empty} +
+
+推奨: +
+--
+* 最良の体験のため、ストーリーラインに従って以下のモジュールを先に完了してください。
++
+image::m5/prereq.png[width=95%]
+
+{empty} +
+--
+
+=== シナリオ
+
+これまでのラボでは、自然言語を通じてカスタマーサポートの問題を解決する AI エージェントを構築しました。エージェントはデータベースをクエリし、レコードを更新し、請求書を再生成します。すべてチャットインターフェース内で行います。
+
+次に、新しい機能を追加します。 **カスタマープロファイル分析** です。サポートエージェントが顧客について質問すると、AI がそのデータを分析し、構造化されたサマリーを返します。2 つの分析ティアが利用可能です。
+
+* **Gold** — 完全な購入履歴、支出パターン、ロイヤルティステータス
+* **Silver** — 最近の注文と基本的なプロファイル情報
+
+[.mermaid.mermaid-w60]
+----
+flowchart LR
+    AGT5 <--> AI5
+    AI5 <--> GW
+
+    GW <--> GWp
+    %%GWp[" "] --> |"🥇 Rate Limit"| GP
+    %%GWp --> |"🥈 Rate Limit"| SP
+    GWp[" "] --- GP --- GWp2[" "] <--> LLM
+    GWp --- SP --- GWp2
+
+    AGT5@{ img: "../_images/common/agent-icon.svg", label: "Support Agent", pos: "b", h: 80, w: 80, constraint: "on" }
+    AI5@{ img: "../_images/common/ai-icon.svg", label: "AI Assistant", pos: "b", h: 80, w: 80, constraint: "on" }
+    GP@{ img: "../_images/common/profile-icon.svg", label: "Gold Profile", pos: "b", h: 80, w: 70, constraint: "on" }
+    SP@{ img: "../_images/common/profile-silver-icon.svg", label: "Silver Profile", pos: "b", h: 80, w: 70, constraint: "on" }
+    GW@{ img: "../_images/common/guardrail-icon.svg", label: "Connectivity Link", pos: "b", h: 80, w: 80, constraint: "on" }
+    LLM@{ img: "../_images/common/ai-model-icon.svg", label: "LLM", pos: "b", h: 80, w: 80, constraint: "on" }
+
+    style AGT5 fill:none,stroke:none
+    style AI5 fill:none,stroke:none
+    style GW fill:none,stroke:none
+    style GWp fill:none,stroke:none,width:1px,height:1px
+    style GWp2 fill:none,stroke:none,width:1px,height:1px
+    style GP fill:none,stroke:none
+    style SP fill:none,stroke:none
+    style LLM fill:none,stroke:none
+----
+
+Gold は分析が深く、レスポンスが豊富であるため、より多くのトークンを消費します。Silver は軽量です。システムはフォールバック戦略で設計されています。Gold ティアのトークン予算が使い果たされた場合、サービスは Silver にフォールバックします。Silver も使い果たされた場合、リクエストは延期されます。
+
+しかし、これらすべてが機能する前に、ガバナンスが必要です。誰が LLM エンドポイントにアクセスできるのか? 各ティアはいくつのトークンを消費できるのか? コントロールがなければ、チェックされていない消費が組織の API 予算を使い果たすのを止めることはできません。
+
+このラボでは、link:https://www.redhat.com/en/technologies/cloud-computing/connectivity-link[*_Red Hat Connectivity Link_*,window=_blank] を使用して LLM エンドポイントの前に **ガバナンス層** を配置します。2 つのポリシーを実装します。
+
+* **AuthPolicy** — API key 認証とグループベースの認可を使用して、_誰が_ エンドポイントにアクセスできるかを制御します
+* **TokenRateLimitPolicy** — 実際のトークン使用量に基づいてレート制限を適用することで、各ティアが _どれだけ_ 消費できるかを制御します
+
+{empty} +
+
+=== Connectivity Link を選ぶ理由
+
+これはまさに _Red Hat Connectivity Link_ が設計された種類の問題です。link:https://kuadrant.io/[_Kuadrant_ プロジェクト,window=_blank]をベースに構築され、*Kubernetes* に AI 対応のガバナンスをもたらします。
+
+* **トークン対応レート制限** — 制限はリクエスト数ではなく、実際に消費されたトークンに基づきます。これにより、ティア型 AI サービスが実現可能になります。各ティアは独自のトークン予算を持ち、ゲートウェイで適用されます
+* **コード変更不要** — ポリシーはインフラストラクチャレベルで適用されます。AI エージェントと統合コードはそのままです
+* **Kubernetes ネイティブ** — ポリシーは標準的な CRD で、`oc apply` で適用され、Git に保存され、PR でレビューされます。別の管理コンソールやベンダーのコントロールプレーンは不要です
+* **コンポーザブル** — あるポリシーが ID を抽出し、別のポリシーがそれをティアごとのトークン予算に使用します。宣言的に重ねることができます
+
+これらの機能は、Connectivity Link が _Kubernetes Gateway API_ 標準をベースに構築されている方法から生まれています。ポリシーの設定を始める前に、Gateway API モデルを見てみましょう。
+
+{empty} +
+
+=== Gateway API モデル
+
+Connectivity Link は _Kubernetes Gateway API_ の上に階層化されています。これは _Kubernetes_ でトラフィックルーティングを管理するための標準です。このモデルを理解すると、以降の演習が直感的になります。
+
+以下が構成要素です。
+
+* **GatewayClass + Gateway** — プラットフォームチームが所有。トラフィックがクラスターに入る _方法_ を定義します。すでにプロビジョニングされています
+* **HTTPRoute** — プラットフォームまたは開発チームが所有。トラフィックが _どこに_ 行くかを定義します(この場合は LLM API)
+
+[.text-center]
+[.mermaid]
+[subs="attributes"]
+----
+---
+title: The Gateway API Model
+config:
+    flowchart:
+        titleTopMargin: -200
+---
+%%{init: {'theme': 'base', 'themeVariables': {'fontSize': '18px'}}}%%
+flowchart LR
+    subgraph yoursLabel [" "]
+        subgraph yours ["OpenShift"]
+            GC[GatewayClass]
+            GT[Gateway]
+            HTTP[HTTPRoute]
+        end
+    end
+
+    GC -->|defines| GT -->|routes via| HTTP
+
+    style yoursLabel fill:none,stroke:none
+    style yours fill:#e8eaf6,stroke:#7986cb
+    style GC fill:#fff,stroke:#7986cb
+    style GT fill:#fff,stroke:#7986cb
+    style HTTP fill:#fff,stroke:#7986cb
+----
+
+// ++++
+// <p style="text-align: center; margin-top: -2rem; padding-right: 12rem; font-style: italic; color: #555">The Gateway API Model</p>
+// ++++
+
+[.mermaid-hints-simple]
+****
+GC | GatewayClass | プラットフォームチームが所有。どのコントローラー実装が Gateway とその設定(IP プール、リソース制限)を管理するかを定義します。+
+GT | Gateway | クラスターへのエントリポイント — トラフィックを適切な宛先に向けるロードバランサーまたはサービスです。+
+HTTP | HTTPRoute | ルーティングルール — URL パス、ヘッダー、またはホストに基づいて、Gateway からバックエンドサービス(LLM)へのリクエストをマッピングします。
+****
+TIP: 図の各コンポーネントにカーソルを合わせると、その機能を学ぶことができます。
+
+{empty} +
+
+ここで Connectivity Link が登場します。アプリケーションにガバナンスを埋め込むのではなく、これらの Gateway API リソースに直接 **ポリシー** をアタッチします。Authentication Policy と TokenRateLimit Policy は HTTPRoute に階層化され、インフラストラクチャレベルで適用され、サービスからは見えません。
+
+[.mermaid]
+----
+---
+config:
+  markdownAutoWrap: false
+---
+flowchart LR
+    Client([App])
+    Gateway[Gateway]
+
+    subgraph S1 ["HTTPRoute"]
+        direction LR
+        subgraph S2 [" "]
+            direction LR
+            Auth[Auth Policy]
+            RateLimit[Token Rate Limit Policy]
+            Auth ~~~ RateLimit
+        end
+        
+        A@{ shape: braces, label: "<i>Connectivity Link policies attach to Gateway API resources</i>" }
+    end
+
+    Service[Service]
+    Pod1[Pod]
+    Pod2[Pod]
+
+    Client -.->|HTTP request| Gateway --> S2 -->|routing rule| Service
+    Service --> Pod1
+    Service --> Pod2
+
+
+    style S2 fill:#e8eaf6,stroke:#7986cb
+    style S1 fill:none,stroke:none
+    style Client fill:#f5f5f5,stroke:#ccc
+    style Gateway fill:#fff,stroke:#7986cb
+    style Auth fill:#fff3e0,stroke:#fb8c00
+    style RateLimit fill:#fff3e0,stroke:#fb8c00
+    style Service fill:#fff,stroke:#7986cb
+    style Pod1 fill:#336,color:#fff
+    style Pod2 fill:#336,color:#fff
+----
+
+=== エンドツーエンドのリクエストフロー
+
+モデルを理解したところで、これがあなたのセットアップにどのようにマッピングされるかを見てみましょう。サポートエージェントは AI アシスタントとやり取りし、AI アシスタントはゲートウェイとガバナンス層を通じてリクエストを送信してから LLM に到達します。
+
+{blank}
+
+[.mermaid]
+----
+flowchart LR
+    Agent --> Bot
+    Bot -->|api key| Gateway
+    Gateway --> S2
+    Auth -->|userid + group| Token
+    S2 --> LLM
+
+    subgraph S2 ["HTTPRoute"]
+        subgraph S3 ["Connectivity Link"]
+            Auth[Auth Policy]
+            Token[Token Rate Limit]
+        end
+    end
+
+    Agent@{ img: "../_images/common/agent-icon.svg", label: "Support Agent", pos: "b", h: 80, w: 80, constraint: "on" }
+    Bot@{ img: "../_images/common/ai-icon.svg", label: "AI Assistant", pos: "b", h: 80, w: 80, constraint: "on" }
+    LLM@{ img: "../_images/common/ai-model-icon.svg", label: "LLM", pos: "b", h: 80, w: 80, constraint: "on" }
+
+    style Agent fill:none,stroke:none
+    style S2 fill:#e8eaf6,stroke:#7986cb
+    style S3 fill:#e3f2fd,stroke:#7986cb
+    style Bot fill:none,stroke:none
+    style Gateway fill:#fff,stroke:#7986cb
+    style LLM fill:none,stroke:none
+    style Auth fill:#fff3e0,stroke:#fb8c00
+    style Token fill:#fff3e0,stroke:#fb8c00
+----
+
+サポートエージェントがどのように接続するか(Rocket.Chat、内部チャットボット、またはその他のアプリケーション)に関係なく、同じアーキテクチャが適用されます。
+
+
+
+
+
+
+
+

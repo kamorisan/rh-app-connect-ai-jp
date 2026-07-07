@@ -1,0 +1,81 @@
+:imagesdir: ../../assets/images
+:page-time: 1
+include::partial$style.adoc[]
+
+[id="setup"]
+== Lab 作業フォルダのセットアップ
+
+[.indent2]
+include::../_shared/close-tabs.adoc[]
+
+. _Dev Spaces_ のターミナルから、以下のコマンドを実行します。
++
+{blank}
++
+[.copypaste]
+****
+step 4
+****
++
+[TIP]
+--
+いつでも上記のコマンドを実行して演習をリセットできます。
+
+.ヘルパーコマンド
+[%collapsible]
+====
+* `step N` — Lab をステップ N の開始時点にリセット
+* `steps` — Lab で利用可能なすべてのステップを一覧表示
+* `start` または `restart` — 最初に戻る（`step 1` と同等）
+* `ff` — 次のステップに早送り
+* `rw` — 前のステップに巻き戻し
+====
+--
++
+{empty} +
+
+. Lab フォルダを確認する
++
+上記のコマンドを実行した後、エディタのツリービューで正常に見えることを確認してください。以下のようになっているはずです。
++
+--
+[.indent2]
+📁 workshop +
+&nbsp;&nbsp;📁 lab +
+&nbsp;&nbsp;&nbsp;&nbsp;📁 pass:[<b>k2r</b> <small style="color: #999">(Kafka to Rocket.Chat)</small>] +
+pass:[<mark style="padding-left: 2rem; background-color: white; color: grey"><b>⚙</b>&nbsp;</mark>] *application.properties* +
+pass:[<mark style="padding-left: 2rem; background-color: white; color: purple"><b><i>&nbsp;!&nbsp;&nbsp;</i></b></mark>] *k2r.camel.yaml* +
+
+[.indent2]
+[NOTE]
+====
+`application.properties` ファイルには、環境用に事前設定された接続設定が含まれています。すぐに使用できます。これにより、設定の配線ではなく、統合ロジックの構築に集中できます。
+
+.中身は何ですか?
+[%collapsible]
+=====
+++++
+<pre style="background-color: #272822; padding: 10px 15px; line-height: 1.4; white-space: pre-wrap; font-family: monospace; font-size: 14px; color: white"><span style="color: #75715e"># Rocket.Chat credentials</span>
+<span style="color: #a6e22e">rocketchat.token</span>=<span style="color: #e6db74">&lt;your-token&gt;</span>
+<span style="color: #a6e22e">rocketchat.userid</span>=<span style="color: #e6db74">&lt;your-userid&gt;</span></pre>
+++++
+=====
+====
+
+--
++
+{empty} +
+
+[.verification]
+****
+同じフォルダ構造とファイルが表示されていますか?
+
+[.success]
+続ける準備ができました。
+
+[.fail]
+コマンドの構文が環境と互換性があることを確認して、もう一度試してください。
+****
+
+
+{empty} +

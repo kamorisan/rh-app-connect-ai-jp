@@ -1,0 +1,937 @@
+:imagesdir: ../../assets/images
+:page-time: 8
+include::partial$style.adoc[]
+
+[id='lab3-service-interconnect']
+== データベース接続性の有効化
+
+統合フローはデータベースにアクセスする必要がありますが、まだ到達できません。その理由を調べて、接続を有効にしましょう。
+
+NOTE: この演習では焦点を絞るために単一クラスターを使用していますが、Service Interconnectはネットワークポリシーでは対応できないはるかに広範な用途に設計されています。クラスター、リージョン、クラウドプロバイダーにまたがるマルチサイトメッシュです。演習の最後に、より広い文脈での実際の例を簡単に紹介します。
+
+{empty} +
+
+=== なぜデータベースに到達できないのか？
+
+バックエンドデータベースは、厳格なネットワークポリシーを持つ分離されたnamespace（`shared-database`）でホストされています。他のnamespaceからの直接アクセスは許可されていません。
+
+[.mermaid]
+[subs="attributes"]
+----
+flowchart LR
+    subgraph yoursLabel ["{username}-devspaces"]
+        subgraph yours [" "]
+            Client[DB Client]
+        end
+    end
+
+    Client -.-x|"❌ unreachable"| SVC
+
+    subgraph sharedLabel [shared-database]
+        subgraph shared [" "]
+            SVC((svc))
+            SVC --- DB[(PostgreSQL)]
+        end
+    end
+
+    style yoursLabel fill:none,stroke:none
+    style sharedLabel fill:none,stroke:none
+    style DB fill:#336,color:#fff
+----
+
+自分で試してみましょう。_Dev Spaces_のターミナルからデータベースに対して簡単なクエリを実行してください。
+
+{blank}
+
+// [.copypaste]
+// ****
+// curl postgres.shared-database.svc:5432 \
+// -v --connect-timeout 3
+// ****
+
+// [TIP]
+// --
+// .What does this command do?
+// [%collapsible]
+// ====
+// * `postgres.shared-database.svc:5432` — target service, namespace, and PostgreSQL port
+// * `-v` — verbose, shows the connection attempt
+// * `--connect-timeout 3` — gives up after 3 seconds instead of hanging
+// ====
+// --
+
+[.copypaste]
+****
+sql postgres.shared-database.svc:5432 \
+"SELECT count(*) FROM invoices"
+****
+
+[TIP]
+--
+.このコマンドは何をしますか？
+[%collapsible]
+====
+* `sql` — PostgreSQLデータベースに接続してクエリを実行するラボヘルパースクリプト
+* `postgres.shared-database.svc:5432` — データベースアドレス：service、namespace、port
+* `"SELECT count(*) FROM invoices"` — データベース内のレコード数をカウント
+====
+--
+
+接続はタイムアウトします。データベースはあなたのnamespaceから直接アクセスできません。
+
+{blank}
+
+// ++++
+// <pre style="background-color: #272822; padding: 10px 15px; line-height: 1.4; white-space: pre-wrap; font-family: monospace; font-size: 14px; color: white">*   Trying 172.31.163.169:5432...
+// * Connection timed out after 3001 milliseconds
+// * Closing connection 0
+// curl: (28) Connection timed out after 3001 milliseconds</pre>
+// ++++
+
+++++
+<pre style="background-color: #272822; padding: 10px 15px; line-height: 1.4; white-space: pre-wrap; font-family: monospace; font-size: 14px; color: white"><span style="color:rgb(243, 243, 47)">Connecting to postgres.shared-database.svc:5432 (timeout: 5s)...</span>
+
+<span style="color: #f4796d">ERROR: Cannot connect to postgres.shared-database.svc:5432</span></pre>
+++++
+
+{empty} +
+
+=== Service Interconnectでnamespaceをブリッジ
+
+NOTE: {rhsi}は、アップストリームのhttps://skupper.io[Skupper.io,window=_blank]オープンソースプロジェクトから構築されたサポート対象の製品です。
+
+{rhsi}は、namespace間に暗号化されたアプリケーションレベルの接続を作成することでこの問題を解決します。VPN、ファイアウォールルール、サービスを公開ネットワークに公開することは不要です。
+
+設定が完了すると、あなたのnamespaceにローカルサービスが作成され、リモートデータベースへのトラフィックを透過的に転送します。
+
+{blank}
+
+[.mermaid]
+[subs="attributes"]
+----
+flowchart LR
+    subgraph yoursLabel ["{username}-devspaces"]
+        subgraph yours [" "]
+            Client[DB Client]
+            SI1{{"Service\nInterconnect"}}
+        end
+    end
+
+    Client --> SI1
+
+    SI1 -.-|"🔒 secure link"| SI2
+
+    subgraph sharedLabel [shared-database]
+        subgraph shared [" "]
+            SI2{{"Service\nInterconnect"}}
+            SVC((svc))
+            SVC --- DB[(PostgreSQL)]
+        end
+    end
+
+    SI2 --> SVC
+
+    style yoursLabel fill:none,stroke:none
+    style sharedLabel fill:none,stroke:none
+    style DB fill:#336,color:#fff
+----
+
+アプリケーションの視点からは、データベースがローカルサービスとして表示されます。特別な設定は不要です。
+
+{empty} +
+
+//NOTE: In this exercise you're connecting two namespaces on the same cluster — a deliberately simple setup to focus on learning the core concepts. You might wonder why Service Interconnect is needed for something that could be solved with a simple network policy. The answer is scale: Service Interconnect is designed for multi-site networks where services span multiple clusters, regions, and cloud providers — with many connections sharing the same secure mesh. What you learn here applies directly to those real-world scenarios. We'll look at a brief example at the end of this exercise.
+
+//{empty} +
+
+=== 内部の仕組み
+
+Service Interconnectは、接続を確立および管理するために一連のリソースを使用します。前の図の内訳は次のとおりです。
+
+{blank}
+
+[.mermaid]
+[subs="attributes"]
+----
+flowchart LR
+    subgraph yoursLabel ["{username}-devspaces"]
+        subgraph yours [" "]
+            Client[DB Client]
+            SVC2((svc))
+            subgraph S2 ["Site(2)"]
+                Listener((Listener))
+                Grant["🪪 AccessGrant"]
+            end
+        end
+    end
+
+    Client --> SVC2 --> Listener
+    S2 ~~~ S1
+    S2 -.-|"🔒 secure link"| S1
+
+    subgraph sharedLabel [shared-database]
+        subgraph shared [" "]
+            subgraph S1 ["Site(1)"]
+                Connector((Connector))
+                Token["🔑 AccessToken"]
+            end
+            SVC((svc))
+            SVC --- DB[(PostgreSQL)]
+        end
+    end
+
+    Connector --> SVC
+    Grant ~~~ Token
+
+    style yoursLabel fill:none,stroke:none
+    style sharedLabel fill:none,stroke:none
+    style S2 fill:#e8eaf6,stroke:#7986cb
+    style S1 fill:#e8eaf6,stroke:#7986cb
+    style Grant fill:#fff,stroke:#7986cb
+    style Listener fill:#fff,stroke:#7986cb
+    style Token fill:#fff,stroke:#7986cb
+    style Connector fill:#fff,stroke:#7986cb
+    style DB fill:#336,color:#fff
+----
+
+[.mermaid-hints-simple]
+****
+S2 | Site | Skupperネットワークの基礎。参加する各namespaceがSiteを実行します。SiteはAccessGrantとAccessTokenを介して互いを発見します。 +
+S1 | Site | Skupperネットワークの基礎。参加する各namespaceがSiteを実行します。SiteはAccessGrantとAccessTokenを介して互いを発見します。 +
+Grant | AccessGrant | 受信側で作成されます。リモートSiteが接続できるように認証情報を生成します。ネットワークへの招待状と考えてください。 +
+Token | AccessToken | グラント詳細を使用して接続側で作成されます。2つのSite間の暗号化リンクを確立します。 +
+Listener | Listener | リモートサービスをあなたのnamespaceでローカルに公開します。ルーティングキーによって反対側のConnectorと一致し、リモートサービスをローカルサービスとして見せます。 +
+Connector | Connector | ローカルサービスをSkupperネットワークに接続します。サービスを公開して、他のnamespaceの一致するListenerが到達できるようにします。 +
+SVC2 | Service（自動作成） | Listenerが作成されると、Service Interconnectは自動的にローカルKubernetesサービスを作成します。アプリケーションは、データベースがローカルにあるかのようにこのサービスに接続します。
+****
+
+TIP: 図の各コンポーネントにカーソルを合わせると、その機能を学ぶことができます。
+
+NOTE: データベースは、セキュアで密閉された環境に存在し、インバウンドポートは公開されていません。その状態を維持するため、リンクはデータベース側 *から* あなたのサイトへ *向けて* 開始されます。これが、あなたの側でAccessGrantを作成する理由です。データベースサイトがあなたに接続して双方向通信リンクを確立する許可を与えます。その環境は、悪用される可能性のあるエントリーポイントを決して開きません。
+
+{empty} +
+
+=== 実施すること
+
+すべてのService Interconnectセットアップは2つの段階に従います。最初に *ネットワークを確立* します。環境を接続するセキュアなメッシュです。次に、それを通じて *サービスを公開* します。ネットワークが配置されたら、新しいサービスを追加することは、ListenerとConnectorをペアリングするだけです。ネットワークの変更は不要です。
+
+{empty} +
+
+[.mermaid]
+----
+flowchart LR
+    subgraph netLabel ["① Establish the network"]
+        subgraph net [" "]
+            direction LR
+            S1@{ shape: processes, label: "Sites" } -.-|"🔒 secure links"| S2@{ shape: processes, label: "Sites" }
+        end
+    end
+
+    subgraph svcLabel ["② Expose services"]
+        subgraph svc [" "]
+            direction LR
+            LA@{ shape: processes, label: "Listeners" } --- CA@{ shape: processes, label: "Connectors" }
+        end
+    end
+
+    netLabel ~~~ svcLabel
+
+    style netLabel fill:none,stroke:none
+    style svcLabel fill:none,stroke:none
+    style net fill:#e8eaf6,stroke:#7986cb
+    style svc fill:#e8f5e9,stroke:#66bb6a
+    style S1 fill:#fff,stroke:#7986cb
+    style S2 fill:#fff,stroke:#7986cb
+    style LA fill:#fff,stroke:#66bb6a
+    style CA fill:#fff,stroke:#66bb6a
+----
+
+この演習では、次のように実施します。
+
+* ネットワークを確立* — namespace間のセキュアなリンクを作成します。
+
+[start=0]
+. `shared-database` namespaceには *Site* がすでに存在します_（事前設定済み）_
+. あなたのnamespaceに `linkAccess` を有効にした *Site* を作成します
+. データベースnamespaceがあなたに接続できるように *AccessGrant* を生成します
+. リンクを確立するためにデータベースnamespaceに *AccessToken* を作成します
+
+*データベースサービスを公開* — リモートデータベースをローカルでアクセス可能にします（`{username}-devspaces` 内で）。
+
+[start=4]
+. *Connector* がすでにSkupperネットワークをPostgreSQLのポート `5432` にブリッジしています_（事前設定済み）_
+. リモートデータベースをローカルサービスとして公開するために *Listener* を作成します
+
+{blank}
+
+[.mermaid]
+[subs="attributes"]
+----
+flowchart LR
+    subgraph yoursLabel2 ["{username}-devspaces"]
+        subgraph yours2 [" "]
+            Client[DB Client]
+            SVC2((svc))
+            subgraph S2 ["✏️ Site(2)"]
+                Listener(("✏️ Listener"))
+                Grant["✏️ AccessGrant"]
+            end
+        end
+    end
+
+    Client --> SVC2 --> Listener
+    S2 ~~~ S1
+    S2 -.-|"🔒 secure link"| S1
+
+    subgraph sharedLabel2 [shared-database]
+        subgraph shared2 [" "]
+            subgraph S1 ["✅ Site(1)"]
+                Connector(("✅ Connector"))
+                Token["✏️ AccessToken"]
+            end
+            SVC((svc))
+            SVC --- DB[(PostgreSQL)]
+        end
+    end
+
+    Connector --> SVC
+    Grant ~~~ Token
+
+    style yoursLabel2 fill:none,stroke:none
+    style sharedLabel2 fill:none,stroke:none
+    style S2 fill:#ffe0b2,stroke:#fb8c00
+    style S1 fill:#c8e6c9,stroke:#66bb6a
+    style Listener fill:#fff3e0,stroke:#fb8c00
+    style Grant fill:#fff3e0,stroke:#fb8c00
+    style Token fill:#fff3e0,stroke:#fb8c00
+    style Connector fill:#e8f5e9,stroke:#66bb6a
+    style DB fill:#336,color:#fff
+----
+
+[.indent2]
+✅ プラットフォームチームによって既に設定済み +
+✏️ あなたのタスク
+
+{empty} +
+
+=== ステップ 0: サーバー側の確認（オプション）
+
+`shared-database` namespaceへの読み取り専用アクセスがあります。プラットフォームチームが設定した内容を確認してみましょう。
+
+Skupperリソースを表示します。
+
+{blank}
+
+[.copypaste]
+****
+oc get site,connector -n shared-database
+****
+
+次のような出力が表示されるはずです。
+
+{blank}
+
+++++
+<pre style="background-color: #272822; padding: 10px 15px; line-height: 1.4; white-space: pre-wrap; font-family: monospace; font-size: 14px; color: white">NAME                            STATUS   SITES IN NETWORK   MESSAGE
+site.skupper.io/database-site   Ready    1                  OK
+
+NAME                            ROUTING KEY   PORT   HOST   SELECTOR       STATUS    HAS MATCHING LISTENER   MESSAGE
+connector.skupper.io/postgres   postgres      5432          app=postgres   Pending                           No matching listeners</pre>
+++++
+
+Connectorのステータスが `Pending` で `No matching listeners` になっていることに注意してください。これは予想通りです。一致するListenerはこの演習の後で作成します。
+
+これらは図の2つの事前設定済みリソースです。完了する必要があるものは次のとおりです。
+
+{blank}
+
+[.mermaid]
+----
+flowchart LR
+    Left["<div style='text-align:left'><b>✅ Completed</b><br/>• Site(1)<br/>• Connector</div>"]
+
+    Progress["33% Complete<br/>████████░░░░░░░░░░░░░░░░░░"]
+
+    Right["<div style='text-align:left'><b>✏️ Remaining</b><br/>• Site(2)<br/>• AccessGrant<br/>• AccessToken<br/>• Listener</div>"]
+
+    Left --- Progress --- Right
+
+    style Left fill:#e8f5e9,stroke:#66bb6a,stroke-width:3px,color:#1b5e20,rx:10,ry:10
+    style Progress fill:#f1f8e9,stroke:#66bb6a,stroke-width:10px,color:#2e7d32,font-size:17px,rx:10,ry:10
+    style Right fill:#fff3e0,stroke:#fb8c00,stroke-width:3px,color:#e65100,rx:10,ry:10
+----
+
+{empty} +
+
+=== ネットワークを確立
+
+最初のステップは、あなたのnamespaceとデータベースnamespace間のセキュアなネットワークをセットアップすることです。これには、Site、AccessGrant、AccessTokenの作成が含まれます。これらが一緒になって、2つの環境間の暗号化リンクを確立します。
+
+{empty} +
+
+==== ステップ 1: あなたのNamespaceにSiteを作成
+
+`linkAccess` を有効にしたSiteを作成します。これにより、あなたのnamespaceがデータベースからの着信接続を受け入れることができる *リスニングサイト* になります。
+
+{blank}
+
+[.copypaste]
+****
+cat <<EOF | oc apply -f -
+apiVersion: skupper.io/v2alpha1
+kind: Site
+metadata:
+  name: {username}-site
+  namespace: {username}-devspaces
+spec:
+  linkAccess: route
+EOF
+****
+
+Siteが準備できたことを確認します。
+
+{blank}
+
+[.copypaste]
+****
+oc get site {username}-site -n {username}-devspaces
+****
+
+`STATUS` 列に `Ready` が表示されるまで待ちます。
+
+{blank}
+
+[subs=attributes]
+++++
+<pre style="background-color: #272822; padding: 10px 15px; line-height: 1.4; white-space: pre-wrap; font-family: monospace; font-size: 14px; color: white">NAME         STATUS   SITES IN NETWORK   MESSAGE
+{username}-site   Ready    1                  OK</pre>
+++++
+
+Siteの準備ができました。進捗状況は次のとおりです。
+
+{blank}
+
+[.mermaid]
+----
+flowchart LR
+    Left["<div style='text-align:left'><b>✅ Completed</b><br/>• Site(1)<br/>• Connector<br/>• Site(2)</div>"]
+
+    Progress["50% Complete<br/>█████████████░░░░░░░░░░░░░"]
+
+    Right["<div style='text-align:left'><b>✏️ Remaining</b><br/>• AccessGrant<br/>• AccessToken<br/>• Listener</div>"]
+
+    Left --- Progress --- Right
+
+    style Left fill:#e8f5e9,stroke:#66bb6a,stroke-width:3px,color:#1b5e20,rx:10,ry:10
+    style Progress fill:#f1f8e9,stroke:#66bb6a,stroke-width:10px,color:#2e7d32,font-size:17px,rx:10,ry:10
+    style Right fill:#fff3e0,stroke:#fb8c00,stroke-width:3px,color:#e65100,rx:10,ry:10
+----
+
+{empty} +
+
+==== ステップ 2: AccessGrantを作成
+
+始める前に、リンクはSite(1)（データベース） *から* Site(2)（あなたの） *へ* 開始されることを思い出してください。グラントとトークンがどのように連携してそれを実現するかを次に示します。
+
+{blank}
+
+[.mermaid]
+----
+sequenceDiagram
+    actor A as Admin<br/>(You)
+    participant S2 as Site(2)
+    participant S1 as Site(1)
+
+    A-->>S2: Create AccessGrant
+
+    Note over S2: AccessGrant
+
+    A-->>S1: Create AccessToken
+
+    Note over S1: AccessToken
+
+    S1-->>S2: Redeem token
+    S2-->>S1: Transfer link details
+    S1->>S2: Create link
+
+    Note over S2,S1: 🔒 secure link established
+----
+
+あなたのSite(2)にAccessGrantを作成し、Site(1)にAccessTokenを作成します。データベースサイトは、トークンを引き換えてあなたへのセキュアなリンクを確立します。
+
+{blank}
+
+それでは、AccessGrantを作成します。
+
+{blank}
+
+[.copypaste]
+****
+cat <<EOF | oc apply -f -
+apiVersion: skupper.io/v2alpha1
+kind: AccessGrant
+metadata:
+  name: grant-{username}
+  namespace: {username}-devspaces
+spec:
+  redemptionsAllowed: 1
+  expirationWindow: 168h
+EOF
+****
+
+AccessGrantが準備でき、詳細を取得できるまで待ちます。
+
+{blank}
+
+[.copypaste]
+****
+oc get accessgrant grant-{username} -n {username}-devspaces
+****
+
+`STATUS` 列に `Ready` が表示されるまで待ちます。
+
+{blank}
+
+++++
+<pre style="background-color: #272822; padding: 10px 15px; line-height: 1.4; white-space: pre-wrap; font-family: monospace; font-size: 14px; color: white">NAME            REDEMPTIONS ALLOWED   REDEMPTIONS MADE   EXPIRATION             STATUS   MESSAGE
+grant-userN     1                                        2026-03-27T11:29:08Z   Ready    OK</pre>
+++++
+
+AccessGrantの準備ができました。進捗状況は次のとおりです。
+
+{blank}
+
+
+[.mermaid]
+----
+flowchart LR
+    Left["<div style='text-align:left'><b>✅ Completed</b><br/>• Site(1)<br/>• Connector<br/>• Site(2)<br/>• AccessGrant</div>"]
+
+    Progress["67% Complete<br/>████████████████░░░░░░░░░░"]
+
+    Right["<div style='text-align:left'><b>✏️ Remaining</b><br/>• AccessToken<br/>• Listener</div>"]
+
+    Left --- Progress --- Right
+
+    style Left fill:#e8f5e9,stroke:#66bb6a,stroke-width:3px,color:#1b5e20,rx:10,ry:10
+    style Progress fill:#f1f8e9,stroke:#66bb6a,stroke-width:10px,color:#2e7d32,font-size:17px,rx:10,ry:10
+    style Right fill:#fff3e0,stroke:#fb8c00,stroke-width:3px,color:#e65100,rx:10,ry:10
+----
+
+{empty} +
+
+==== ステップ 3: データベースNamespaceにAccessTokenを作成
+
+次に、`shared-database` namespaceにAccessTokenを作成して、データベースからあなたのnamespaceへのリンクを確立します。トークン名は `token-{username}` でなければなりません。
+
+グラントの詳細を抽出してAccessTokenを作成します。
+
+{blank}
+
+[.copypaste]
+****
+URL=$(oc get accessgrant grant-{username} -n {username}-devspaces -o jsonpath='{.status.url}')
+CODE=$(oc get accessgrant grant-{username} -n {username}-devspaces -o jsonpath='{.status.code}')
+CA=$(oc get accessgrant grant-{username} -n {username}-devspaces -o jsonpath='{.status.ca}' | sed 's/^/    /')
+
+cat <<EOF | oc apply -f -
+apiVersion: skupper.io/v2alpha1
+kind: AccessToken
+metadata:
+  name: token-{username}
+  namespace: shared-database
+spec:
+  url: "${URL}"
+  code: "${CODE}"
+  ca: |
+${CA}
+EOF
+****
+
+IMPORTANT: AccessToken名は `token-<あなたのユーザー名>` のパターンに* 従わなければなりません*。他の名前は拒否されます。
+
+数秒後、`shared-database` に *Link* リソースが自動的に作成されます。確認します。
+
+{blank}
+
+[.copypaste]
+****
+oc get link token-{username} -n shared-database
+****
+
+リンクのステータスが `Ready` になるまで待ちます。
+
+{blank}
+
+[subs="attributes"]
+++++
+<pre style="background-color: #272822; padding: 10px 15px; line-height: 1.4; white-space: pre-wrap; font-family: monospace; font-size: 14px; color: white">NAME            STATUS   REMOTE SITE    MESSAGE
+token-{username}     Ready    {username}-site     OK</pre>
+++++
+
+もう少しです。あと1つのリソースです。
+
+{blank}
+
+[.mermaid]
+----
+flowchart LR
+    Left["<div style='text-align:left'><b>✅ Completed</b><br/>• Site(1)<br/>• Connector<br/>• Site(2)<br/>• AccessGrant<br/>• AccessToken</div>"]
+
+    Progress["83% Complete<br/>█████████████████████░░░░░"]
+
+    Right["<div style='text-align:left'><b>✏️ Remaining</b><br/>• Listener</div>"]
+
+    Left --- Progress --- Right
+
+    style Left fill:#e8f5e9,stroke:#66bb6a,stroke-width:3px,color:#1b5e20,rx:10,ry:10
+    style Progress fill:#f1f8e9,stroke:#66bb6a,stroke-width:10px,color:#2e7d32,font-size:17px,rx:10,ry:10
+    style Right fill:#fff3e0,stroke:#fb8c00,stroke-width:3px,color:#e65100,rx:10,ry:10
+----
+
+{empty} +
+
+=== データベースサービスを公開
+
+ネットワークが配置されました。あなたのnamespaceとデータベースnamespaceは暗号化リンクを介して接続されています。しかし、ネットワークがあるだけではデータベースにアクセスできません。Service Interconnectに *どのサービス* をあなたのnamespaceに公開するかを伝える必要があります。
+
+ここでListenerとConnectorが登場します。データベース側のConnectorはすでに設定されています（ステップ0で確認しました）。今度はあなたの側で一致するListenerを作成する必要があります。
+
+{empty} +
+
+==== ステップ 4: データベースをローカルに公開するListenerを作成
+
+Listenerは、暗号化リンクを介してリモートPostgreSQLデータベースへトラフィックを転送する、あなたのnamespace内のローカルサービスを作成します。
+
+{blank}
+
+[.copypaste]
+****
+cat <<EOF | oc apply -f -
+apiVersion: skupper.io/v2alpha1
+kind: Listener
+metadata:
+  name: postgres-listener
+  namespace: {username}-devspaces
+spec:
+  routingKey: postgres
+  host: postgres
+  port: 5432
+EOF
+****
+
+IMPORTANT: `routingKey` は、`shared-database` namespaceのConnectorで設定されているものと一致する必要があります。プラットフォームチームは `postgres` に設定しました。
+
+Listenerが準備できたことを確認します。
+
+{blank}
+
+[.copypaste]
+****
+oc get listener postgres-listener -n {username}-devspaces
+****
+
+次のような出力が表示されるはずです。
+
+{blank}
+
+++++
+<pre style="background-color: #272822; padding: 10px 15px; line-height: 1.4; white-space: pre-wrap; font-family: monospace; font-size: 14px; color: white">NAME                ROUTING KEY   PORT   HOST       STATUS   HAS MATCHING CONNECTOR   MESSAGE
+postgres-listener   postgres      5432   postgres   Ready    true                     OK</pre>
+++++
+
+Listenerが作成されると、Service Interconnectは自動的にバックエンドサービスをあなたの環境のローカルサービスとして公開します。
+
+{blank}
+
+[.mermaid]
+----
+flowchart RL
+
+    subgraph S2 [" "]
+        Listener((Listener))
+    end
+    Listener -.->|creates| SVC2((svc))
+
+    style S2 fill:#c8e6c9,stroke:#66bb6a
+    style SVC2 fill:#e8f5e9,stroke:#66bb6a
+    style Listener fill:#e8f5e9,stroke:#66bb6a
+----
+
+`postgres` サービスが利用可能であることを確認します。
+
+{blank}
+
+[.copypaste]
+****
+oc get svc postgres -n {username}-devspaces
+****
+
+サービスがローカルで利用可能であることが表示されるはずです。
+
+{blank}
+
+++++
+<pre style="background-color: #272822; padding: 10px 15px; line-height: 1.4; white-space: pre-wrap; font-family: monospace; font-size: 14px; color: white">NAME       TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)    AGE
+postgres   ClusterIP   172.31.121.30   &lt;none&gt;        5432/TCP   21s</pre>
+++++
+
+すべてのリソースが配置されました。
+
+{blank}
+
+[.mermaid]
+----
+flowchart LR
+    Left["<div style='text-align:left'><b>✅ Completed</b><br/>• Site(1)<br/>• Connector<br/>• Site(2)<br/>• AccessGrant<br/>• AccessToken<br/>• Listener</div>"]
+
+    Progress["100% Complete<br/>██████████████████████████"]
+
+    Left --- Progress
+
+    style Left fill:#e8f5e9,stroke:#66bb6a,stroke-width:3px,color:#1b5e20,rx:10,ry:10
+    style Progress fill:#e8f5e9,stroke:#66bb6a,stroke-width:10px,color:#2e7d32,font-size:17px,rx:10,ry:10
+----
+
+{empty} +
+
+==== Step 5: Verify the connection
+
+// Now let's verify the connection works. The database credentials are already configured in `application.properties`. Query the database using Camel's `cmd` tool:
+
+// {blank}
+
+// [.copypaste]
+// ****
+// camel cmd send \
+// --uri "sql:SELECT count(*) FROM invoices" \
+// --properties application.properties \
+// --reply
+// ****
+
+// [TIP]
+// --
+// .What does this command do?
+// [%collapsible]
+// ====
+// * `camel cmd send` — sends a message to a Camel endpoint from the command line
+// * `--uri "sql:SELECT count(*) FROM invoices"` — runs a SQL query against the configured database
+// * `--properties application.properties` — loads database connection settings
+// * `--reply` — waits for and displays the response
+// ====
+// --
+
+// You should see output similar to:
+
+// {blank}
+
+// ++++
+// <pre id="sql-count-output" style="background-color: #272822; padding: 10px 15px; line-height: 1.4; white-space: pre-wrap; font-family: monospace; font-size: 14px; color: #818181">2026-03-23 10:14:08.939  <span style="color:#A649A6">11530</span> ---   <span style="color:#10A9CD">sql://SELECT%20count(*)%20FROM%20invoice</span> : <span style="color:#0FBC7A">Reply received</span> <span style="color:#0FBC7A">(success)</span> <span style="color:#fff">(304ms)</span>
+//  <span style="color:#fff">Endpoint</span>  <span style="color:#fff">sql://SELECT%20count(*)%20FROM%20invoices</span>
+//  <span style="color:#fff">Exchange</span>  (DefaultExchange)  <span style="color:#6F416E">InOut</span>   <span style="color:#fff">E3D444D7E02ADCD-0000000000000000</span>
+//  <span style="color:#fff">Message</span>   (DefaultMessage)
+//  <span style="color:#fff">Header</span>    (Integer)             <span style="color:#fff">CamelSqlRowCount  1</span>
+//  <span style="color:#fff">Body</span>      (ArrayList) (size: 1 bytes: 11)
+//  <span style="background-color: yellow; color: black">[{count=1}]</span></pre>
+// ++++
+
+それでは接続が機能することを確認しましょう。以前と同じクエリを実行しますが、今回はローカルサービスをターゲットにします。_Service Interconnect_のおかげで、データベースはあなたのnamespaceから到達可能になりました。
+
+{blank}
+
+[.copypaste]
+****
+sql postgres:5432 \
+"SELECT count(*) FROM invoices"
+****
+
+[TIP]
+--
+.このコマンドは何をしますか？
+[%collapsible]
+====
+* `sql` — PostgreSQLデータベースに接続してクエリを実行するラボヘルパースクリプト
+* `postgres:5432` — _Service Interconnect_によってローカルに公開されているデータベースサービス
+* `"SELECT count(*) FROM invoices"` — データベース内のレコード数をカウント
+====
+--
+
+次のような出力が表示されるはずです。
+
+{blank}
+
+++++
+<pre id="sql-count-output" style="background-color: #272822; padding: 10px 15px; line-height: 1.4; white-space: pre-wrap; font-family: monospace; font-size: 14px; color: white"><span style="color:rgb(243, 243, 47)">Connecting to postgres:5432 (timeout: 5s)...</span>
+<span style="color: #0FBC7A">count</span>
+<span style="color: #0FBC7A">-----</span>
+<span style="color: #0FBC7A">1</span>
+
+<span style="color: #0FBC7A">(1 row(s))</span></pre>
+++++
+
+[.overlay]
+****
+[.target]
+sql-count-output
+
+[.arrows]
+{x: 9, y: 88, rot: -45, size: .8, color: "red"}
+****
+
+NOTE: カウントが `1` なのは、ラボ環境にサンプルエントリがデータベースにすでにロードされているためです。
+
+{empty} +
+
+=== まとめ
+
+構築したものの全体像は次のとおりです。
+
+{blank}
+
+[.mermaid]
+[subs="attributes"]
+----
+flowchart LR
+    subgraph yoursLabel3 ["{username}-devspaces"]
+        subgraph yours3 [" "]
+            Client[DB Client]
+            SVC2((svc))
+            subgraph S2 ["✅ Site(2)"]
+                Listener((Listener))
+                Grant["🪪 AccessGrant"]
+            end
+        end
+    end
+
+    Client --> SVC2 --> Listener
+    S2 ~~~ S1
+    S2 -.-|"🔒 secure link"| S1
+
+    subgraph sharedLabel3 [shared-database]
+        subgraph shared3 [" "]
+            subgraph S1 ["✅ Site(1)"]
+                Connector((Connector))
+                Token["🔑 AccessToken"]
+            end
+            SVC((svc))
+            SVC --- DB[(PostgreSQL)]
+        end
+    end
+
+    Connector --> SVC
+    Grant ~~~ Token
+
+    style yoursLabel3 fill:none,stroke:none
+    style sharedLabel3 fill:none,stroke:none
+    style S2 fill:#c8e6c9,stroke:#66bb6a
+    style S1 fill:#c8e6c9,stroke:#66bb6a
+    style Grant fill:#e8f5e9,stroke:#66bb6a
+    style Listener fill:#e8f5e9,stroke:#66bb6a
+    style SVC2 fill:#e8f5e9,stroke:#66bb6a
+    style Token fill:#e8f5e9,stroke:#66bb6a
+    style Connector fill:#e8f5e9,stroke:#66bb6a
+    style DB fill:#336,color:#fff
+----
+
+正常に完了しました。
+
+* * ネットワークを確立* — あなたのnamespaceにSiteとAccessGrantを作成し、データベースnamespaceにAccessTokenを作成して暗号化リンクを形成しました。
+* * サービスを公開* — ネットワークを介してリモートデータベースをローカルでアクセス可能にするListenerを作成しました。
+* * 接続性を検証* — 暗号化リンクを介してデータベースをクエリするためにスクリプトを使用しました。
+
+データベースは、セキュアで密閉された環境に存在します。接続は、暗号化されたSkupperリンクを介してデータベース側* から*あなたの側* へ*開始されました。ネットワークポリシーの変更、VPN、昇格された権限は不要です。
+
+確立したリンクはアクティブなままになります。次の演習で、完全なデータフローを実装するために必要になります。発注書の取り込み、データベースへの保存、PDF請求書のレンダリングです。
+
+{empty} +
+
+=== この演習を超えて: 大規模なService Interconnect
+
+このラボでは、同じクラスター上の2つのnamespaceを接続しました。概念を示すためのシンプルなセットアップです。実際の世界では、Service Interconnectは、複数のクラスター、リージョン、クラウドプロバイダーにまたがるサービスを接続するときに輝きます。すべて同じセキュアメッシュを共有します。
+
+異なるリージョンに店舗を持つ小売組織を考えてみましょう。それぞれがAI搭載サービスを実行しています。エッジサイトはトレーニングデータを収集し、ローカルにデプロイされたモデルに対して推論を実行します。冗長なオンプレミスデータセンターは、新しいAI/MLモデルのトレーニングと更新されたバージョンを店舗に戻すという重い作業を処理します。リージョナルハブは、コアに転送する前に近くのエッジからトラフィックを集約します。
+
+{blank}
+
+[.text-center]
+[.mermaid]
+----
+flowchart LR
+    subgraph left [" "]
+        direction TB
+        subgraph E1L ["London"]
+            E1["AI data →\nAI model ←"]
+        end
+        subgraph E2L ["Berlin"]
+            E2["AI data →\nAI model ←"]
+        end
+    end
+
+    HL((Hub\nFrankfurt))
+
+    subgraph coreLabel [" "]
+        direction TB
+        subgraph DC1 ["Data Center 1"]
+            AI1(AI Model Training)
+        end
+        subgraph DC2 ["Data Center 2"]
+            AI2(AI Model Training)
+        end
+    end
+
+    HR((Hub\nSingapore))
+
+    subgraph right [" "]
+        direction TB
+        subgraph E3L ["Tokyo"]
+            E3["← AI data\n→ AI model"]
+        end
+        subgraph E4L ["Sydney"]
+            E4["← AI data\n→ AI model"]
+        end
+    end
+
+    E1 -.-|"🔒 N links"| HL
+    E2 -.-|"🔒 N links"| HL
+    HL -.-|"🔒 N links"| AI1
+    HL -.-|"🔒 N links"| AI2
+    AI1 -.-|"🔒 N links"| HR
+    AI2 -.-|"🔒 N links"| HR
+    HR -.-|"🔒 N links"| E3
+    HR -.-|"🔒 N links"| E4
+
+    style left fill:none,stroke:none
+    style right fill:none,stroke:none
+    style E1L fill:none,stroke:none
+    style E2L fill:none,stroke:none
+    style E3L fill:none,stroke:none
+    style E4L fill:none,stroke:none
+    style coreLabel fill:none,stroke:none
+    style DC1 fill:#e8eaf6,stroke:#7986cb
+    style DC2 fill:#e8eaf6,stroke:#7986cb
+    style AI1 fill:#fff,stroke:#7986cb
+    style AI2 fill:#fff,stroke:#7986cb
+    style HL fill:#e8eaf6,stroke:#7986cb
+    style HR fill:#e8eaf6,stroke:#7986cb
+    style E1 fill:#f5f5f5,stroke:#ccc
+    style E2 fill:#f5f5f5,stroke:#ccc
+    style E3 fill:#f5f5f5,stroke:#ccc
+    style E4 fill:#f5f5f5,stroke:#ccc
+----
+
+各エッジサイトは、トレーニングデータをコアにプッシュし、更新されたモデルをプルバックします。サイト間の複数のリンクは冗長ルーティングを提供します。1つのパスが失敗しても、トラフィックは別のパスを流れます。ハブはさらなる回復力の層を追加します。フランクフルトハブがダウンした場合、エッジはシンガポール経由で再ルーティングできます。冗長データセンターは、メンテナンスや停止中でもAIパイプラインが利用可能であることを保証します。
+
+あなたが学んだばかりの同じ2段階パターンがここに適用されます。Siteとリンクがネットワークを形成し、ListenerとConnectorが各端の特定のサービスを公開します。違いはスケールです。1つのクラスター上の2つのnamespaceではなく、これは複数のリージョン、ハブ、データセンターにまたがります。しかし、構成要素は同一です。
+
+{empty} +
+
+[.verification]
+****
+コマンド出力が `[{count=1}]` を表示して、データベースクエリが成功したことを確認しましたか？
+
+[.success]
+よくできました。データベース接続性の準備ができました。次の演習に進んでください。
+
+[.fail]
+Service Interconnectリソースを確認し、リンクステータスが `Ready` であることを確認してから、コマンドを再度実行してください。
+****

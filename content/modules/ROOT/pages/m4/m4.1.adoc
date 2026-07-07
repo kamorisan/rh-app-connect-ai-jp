@@ -1,0 +1,243 @@
+:imagesdir: ../../assets/images
+:page-time: 1
+include::partial$style.adoc[]
+
+[id="setup-lab4"]
+== Lab 作業フォルダのセットアップ
+
+[.indent2]
+include::../_shared/close-tabs.adoc[]
+
+[.indent2]
+[IMPORTANT]
+--
+前の章をスキップした場合は、以下のセクションを展開してキャッチアップしてください。
+
+[%collapsible]
+====
+以下の要件を満たす必要があります。
+
+. *データベースへのアクセス*
+. *Matrix との Kafka 統合* (顧客向けメッセージングプラットフォーム)
+
+{blank}
+
+以下の手順に従うと、両方の要件が有効になります。
+
+. データベースへのアクセスを有効化
++
+======
+この章ではデータベースへのアクセスが必要ですが、デフォルトでは到達できません。
+
+{blank}
+
+//[.text-center]
+[.mermaid.mermaid-w50]
+[subs="attributes"]
+----
+flowchart LR
+    subgraph yoursLabel ["{username}-devspaces ."]
+        subgraph yours [" "]
+            Camel[⚙️ Integration]
+        end
+    end
+
+    Camel -.-x|"❌ unreachable"| SVC
+
+    subgraph sharedLabel ["shared-database ."]
+        subgraph shared [" "]
+            %% SI2{{"Service\nInterconnect"}}
+            SVC((svc))
+            SVC --> DB
+        end
+    end
+
+    DB@{ img: "../_images/common/database-icon.svg", label: "Database", pos: "b", h: 80, w: 80, constraint: "on" }
+
+    style yoursLabel fill:none,stroke:none,color:#EE0000,font-weight:bold
+    style Camel fill:#f8b4b4,stroke:#EE0000,font-weight:bold
+    style sharedLabel fill:none,stroke:none,color:#EE0000,font-weight:bold
+    style yours fill:#fce4e4,stroke:#EE0000
+    style shared fill:#fce4e4,stroke:#EE0000
+    style DB fill:none,stroke:none
+    style SVC fill:#fce4e4,stroke:#EE0000,color:#333
+----
+
+データベースへのアクセスを有効化するには、_Dev Spaces_ のターミナルで以下のコマンドを実行します。
+
+[.copypaste]
+****
+si-setup
+****
+
+すべてのリソースが `ready OK` と報告されているはずです。
+
+[subs="attributes"]
+++++
+<pre style="background-color: #181818; padding: 10px 15px; line-height: 1.4; white-space: pre-wrap; font-family: monospace; font-size: 14px; color: #CBCBCB">Namespace: {username}-devspaces
+    <span style="color: #07BC7A">✓</span> Site                    ready  OK
+    <span style="color: #07BC7A">✓</span> AccessGrant             ready  OK
+    <span style="color: #07BC7A">✓</span> Listener                ready  OK
+
+Namespace: shared-database
+    <span style="color: #07BC7A">✓</span> AccessToken             ready  OK
+    <span style="color: #07BC7A">✓</span> Link                    ready  OK</pre>
+++++
+
+上記の出力は、あなたの namespace とデータベース namespace の間に Service Interconnect リンクが確立されたことを示しています。
+
+{blank}
+
+//[.text-center]
+[.mermaid.mermaid-w80]
+[subs="attributes"]
+----
+flowchart LR
+    subgraph yoursLabel ["{username}-devspaces ."]
+        subgraph yours [" "]
+            Camel[⚙️ Integration]
+
+            SI1{{"Service\nInterconnect"}}
+        end
+    end
+
+    Camel --> SI1
+
+    SI1 -.-|"🔒 secure link"| SI2
+
+    subgraph sharedLabel ["shared-database ."]
+        subgraph shared [" "]
+            SI2{{"Service\nInterconnect"}}
+            SVC((svc))
+            SVC --> DB
+        end
+    end
+
+    SI2 --> SVC
+
+    DB@{ img: "../_images/common/database-icon.svg", label: "Database", pos: "b", h: 80, w: 80, constraint: "on" }
+
+    style yoursLabel fill:none,stroke:none,color:#EE0000,font-weight:bold
+    style sharedLabel fill:none,stroke:none,color:#EE0000,font-weight:bold
+    style yours fill:#fce4e4,stroke:#EE0000
+    style shared fill:#fce4e4,stroke:#EE0000
+    style Camel fill:#f8b4b4,stroke:#EE0000,font-weight:bold
+    style DB fill:none,stroke:none
+    style SI1 fill:#f8b4b4,stroke:#EE0000,color:#333
+    style SI2 fill:#f8b4b4,stroke:#EE0000,color:#333
+    style SVC fill:#fce4e4,stroke:#EE0000,color:#333
+----
+======
+
+{empty} +
+
+[start=2]
+. Matrix との Kafka 統合を有効化
++
+======
+Matrix との Kafka 統合をスケールアップします
+
+[.copypaste]
+****
+oc scale deployment k2m --replicas=1
+****
+
+この Pod は以下の通知フローを有効にします。
+
+[.mermaid]
+----
+flowchart LR
+    AI --> KF --> |"k2m\n(pod)"| MX --> CUST
+    
+    CUST@{ img: "../_images/common/customer-icon.svg", label: "Customer", pos: "b", h: 80, w: 80, constraint: "on" }
+    MX@{ img: "../_images/common/element-icon.svg", label: "Matrix", pos: "b", h: 80, w: 80, constraint: "on" }
+    KF@{ img: "../_images/common/kafka-icon.svg", label: "Kafka", pos: "b", h: 80, w: 80, constraint: "on" }
+    AI@{ img: "../_images/common/ai-icon.svg", label: "AI Assistant", pos: "b", h: 80, w: 80, constraint: "on" }
+
+    style CUST fill:none,stroke:none
+    style MX fill:none,stroke:none
+    style KF fill:none,stroke:none
+    style AI fill:none,stroke:none
+----
+
+Pod が実行されていることを確認するには、以下のコマンドを実行します。
+
+[.copypaste]
+****
+oc get deployment k2m
+****
+
+デプロイメントが `Ready 1/1` と表示されているはずです。
+
+++++
+<pre style="background-color: #181818; padding: 10px 15px; line-height: 1.4; white-space: pre-wrap; font-family: monospace; font-size: 14px; color: #CBCBCB">NAME   READY   UP-TO-DATE   AVAILABLE   AGE
+k2m    1/1     1            1           27h</pre>
+++++
+
+======
+====
+--
+
+{empty} +
+
+. _Dev Spaces_ のターミナルから、以下のコマンドを実行します。
++
+{blank}
++
+[.copypaste]
+****
+step 7
+****
++
+[TIP]
+--
+.演習をリセットするには、いつでも上記のコマンドを実行してください。
+[%collapsible]
+====
+ワークショップには、任意のステップにジャンプしたり、Lab を既知の良好な状態にリセットしたりできる便利なヘルパースクリプトが含まれています。
+
+* `step N` — Lab をステップ N の開始にリセット
+* `steps` — Lab で利用可能なすべてのステップをリスト表示
+* `start` または `restart` — 最初から開始(`step 1` と同等)
+* `ff` — *次の* ステップに早送り
+* `rw` — *前の* ステップに巻き戻し
+====
+--
++
+{empty} +
+
+. Lab フォルダを確認
++
+上記のコマンドを実行した後、エディタのツリービューを見て、正常であることを確認してください。以下のようになっているはずです。
++
+--
+[.indent2]
+📁 workshop +
+&nbsp;&nbsp;📁 lab +
+&nbsp;&nbsp;&nbsp;&nbsp;📁 agent +
+pass:[<mark style="padding-left: 2rem; background-color: white; color: purple"><b><i>&nbsp;!&nbsp;&nbsp;</i></b></mark>] *agent.camel.yaml* +
+pass:[<mark style="padding-left: 2rem; background-color: white; color: grey"><b>&nbsp;⚙&nbsp;&nbsp;</b></mark>] *application.properties* +
+pass:[<mark style="padding-left: 2rem; background-color: white; color: grey"><b>&nbsp;≡&nbsp;&nbsp;</b></mark>] *system.message* +
+&nbsp;&nbsp;&nbsp;&nbsp;📁 mcp-servers pass:[<span style="color: grey;font-size: 0.8em;">(NodeJS and Camel Quarkus)</span>] +
+pass:[<mark style="padding-left: .8rem; background-color: white; color: grey"><b>&nbsp;≡&nbsp;</b></mark>] *mcp* pass:[<span style="color: grey;font-size: 0.8em;">(launcher script)</span>] +
+
+{empty} +
+
+[.indent2]
+NOTE: `agent` と `mcp-servers` には、AI モデル設定とエンドポイント接続(データベース、S3 ストレージ、HelpDesk)を含む、環境用の事前設定された設定が付属しています。すぐに使用できるので、Agentic フローの構築に集中できます。
+--
++
+{empty} +
+
+[.verification]
+****
+期待されるフォルダ構造とファイルが表示されていますか?
+
+[.success]
+続行する準備ができました。
+
+[.fail]
+`step 7` を再度実行し、エディタのファイルエクスプローラーにファイルが表示されることを確認してください。
+****
+
+{empty} +

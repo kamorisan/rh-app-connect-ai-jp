@@ -1,0 +1,96 @@
+:imagesdir: ../../assets/images
+:page-time: 1
+include::partial$style.adoc[]
+
+[id="matrix-chat"]
+== Matrix プラットフォームオンボーディング
+
+TIP: link:https://matrix.org/[_Matrix_,window="_blank"] に馴染みがない場合、これはリアルタイムの分散型通信のためのオープン標準および通信プロトコルです。異なるサービスプロバイダー間でシームレスに機能します。
+
+{empty} +
+
+=== Matrix ルームに参加する
+
+{blank}
+
+. _Matrix_ の Web クライアントを開く
++
+以下のリンクをクリックして、_Matrix_ のログインページを開きます（新しいタブで開きます）。
++
+--
+- link:{url-element}[Matrix ログインページ,window="_blank"]
+--
++
+{blank}
++
+ログインページが表示されます。
++
+{empty} +
+
+. 認証情報でログインする
++
+以下のように、認証情報の入力を求められます。
++
+image::m2/matrix-login-credentials.jpg[width=60%]
++
+{blank}
++
+====
+. 以下を入力します。
++
+* **Username**
++
+[.copypaste]
+****
+{user-username}
+****
++
+* **Password**
++
+[.copypaste]
+****
+[.path]
+/credentials/im
+
+[.default]
+password
+
+REPLACE
+****
++
+{empty} +
++
+. 次に、**_"Sign in"_** をクリックします
+====
++
+{empty} +
++
+本人確認を求められます。以下のように、パスワードを入力して確認します。
++
+image::m2/matrix-login-confirm.jpg[width=60%]
++
+{blank}
++
+_"Continue"_ をクリックして確認します。
++
+{empty} +
++
+最後に、_Matrix_ の画面を見ると、ルームへの参加招待が保留中であることに気づきます。 +
+以下の手順に従って招待を受け入れます。
++
+image::m2/matrix-room-accept-invite.jpg[width=70%]
++
+--
+. ルームをクリックします。
+. そして、_"Accept"_ をクリックします。
+--
+
+{empty} +
+
+
+[.verification]
+****
+Matrix ルームに正常に参加できましたか?
+****
+
+{empty} +

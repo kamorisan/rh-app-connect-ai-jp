@@ -1,0 +1,223 @@
+:imagesdir: ../../assets/images
+:page-time: 5
+include::partial$style.adoc[]
+
+[id='dev-environment']
+== 開発環境
+
+
+以下の手順では、開発環境と、このワークショップを通じてアプリケーションをデプロイするクラスターを紹介します。
+
+=== 概要
+
+オープンソースの Eclipse Che プロジェクト上に構築された Red Hat OpenShift Dev Spaces は、Kubernetes とコンテナを使用して、開発チームや IT チームのメンバーに一貫性があり、安全で、設定不要の開発環境を提供します。エクスペリエンスは、ラップトップの統合開発環境と同じくらい高速で使い慣れたものです。
+
+[.text-center]
+image::intro/devspaces-ide-developer.png[width=70%]
+
+OpenShift Dev Spaces は OpenShift サブスクリプションに含まれており、Operator Hub で利用できます。開発チームにはより高速で信頼性の高い作業基盤を提供し、運用チームには集中管理と安心を提供します。
+
+{empty} +
+
+=== OpenShift Dev Spaces にログイン
+
+開発環境にアクセスするには、以下の手順を実行します。
+
+. この link:{url-codeready}[Console, window="_blank"] リンクをクリックします。+
+(右側の *Resources* パネルの *Red Hat OpenShift Dev Spaces* からもアクセスできます)。
++
+{empty} +
+
+. 最初に _OpenShift_ を選択してログインするよう求められます。+
+`Log in with OpenShift` ボタンをクリックします。
++
+image:intro/devspaces-login-with-ocp.png[width=30%]
++
+{empty} +
+
+. 次に、ラボの認証情報を使用してログインします。
++
+--
+* Username: `{user-username}`
+* Password: `{user-password}`
+--
++
+image:intro/devspaces-login.jpg[width=50%]
++
+{empty} +
++
+. 次に、アクセスを承認し、`Allow selected permissions` をクリックします。
++
+image::intro/devspaces-dashboard-auth.png[width=40%]
++
+{empty} +
++
+ログインすると、_Dev Spaces_ ダッシュボードが表示されます。これは利用可能なワークスペースをリストします。
++
+image::intro/devspaces-dashboard.png[Dev Spaces Dashboard, role="integr8ly-img-responsive"]
+
+{empty} +
+
+=== Dev Spaces ワークスペースへのアクセス
+
+このワークショップでは、プラグイン、ソースコード、さらにはさまざまなコマンドラインインターフェース (CLI) ツールがインストールされたコンテナイメージを備えた、事前設定された単一のワークスペースを提供します。
+
+. `camel-lab` という名前のワークスペースの *Open* リンクをクリックします。
++
+image::intro/devspaces-dashboard-open.png[Open Dev Spaces Workspace, role="integr8ly-img-responsive"]
++
+{blank}
++
+これにより、ワークスペースのインスタンスが起動します。必要なコンテナイメージと設定のセットアップがダウンロードされるまで、少々お待ちください。
++
+{empty} +
+
+. IDE が表示されたら、以下の手順を実行します。
++
+--
+.. 画面に次のメッセージが表示されたら、`Yes, I trust the authors` をクリックしてください。
++
+image::intro/devspaces-trust-authors.png[Trust Workshop Project, role="integr8ly-img-responsive", width=40%]
++
+{empty} +
++
+.. また、`Trust Publisher & Install` をクリックしてください。
++
+image::intro/devspaces-trust-redhat.png[Trust Publisher Red Hat, width=40%]
++
+{empty} +
+--
++
+NOTE: この IDE は _Microsoft VS Code_ をベースにしています。すでに使用したことがある場合は、見慣れたものになります。
++
+{empty} +
+
+
+
+. エディタのすべてのタブを閉じます。
++
+--
+エディタの右上隅にあるメニューを見つけて、次のようにクリックします。
+
+[.indent2]
+[#close-tabs-img]
+image::common/dev-close-tabs.png[width=50%]
+
+[.overlay]
+****
+[.target]
+close-tabs-img
+
+[.arrows]
+{x: 97, y: 30, rot: 270, size: 2}
+{x: 97, y: 68, rot: 270, size: 2}
+
+[.numbers]
+{x: 138, y: 30, size: 3}
+{x: 138, y: 68, size: 3}
+****
+
+{blank}
+
+1. kbd:[...] ボタンをクリックします。+
+1. kbd:[Close All] を選択します。
+--
++
+{empty} +
+
+// . Close the `Get Started...` tab by clicking the pass:[<span style="background-color: black; color: white;">&nbsp;&nbsp;x&nbsp;&nbsp;</span>]. +
+// The Explorer shows you the *workshop* folder where you will be working.
+// +
+// image::intro/devspaces-get-started.png[Dev Spaces Get Started screen, role="integr8ly-img-responsive"]
+// +
+// NOTE: This IDE is based on _Microsoft VS Code_. It will look familiar if you have already used it.
+// +
+// You might get extra tabs opening, close them all:
+// +
+// image::intro/close-tabs.jpg[width=30%]
+// +
+// {empty} +
+
+
+=== ターミナルを開く
+
+_Dev Spaces_ から、以下に示す手順に従ってターミナルを開きます。
+
+image::intro/toggle-terminal.png[width=40%]
+
+{empty} +
+
+=== コマンドのコピー/ペースト
+
+ラボ全体でコマンド操作を使用します。+
+ラボの手順で実行するコマンドが提示されたら、以下に示すように、以下に説明する手順を実行します。
+
+image::intro/copypaste.png[width=60%]
+
+{blank}
+
+. _Copy to clipboard_ ボタンをクリックします。
+. ターミナルにコマンドをペーストします。
+- Linux の場合: kbd:[Ctrl+Shift+v]
+- Mac の場合: kbd:[⌘+v]
++
+. 次のコマンドで試してみてください。
++
+[.copypaste]
+****
+echo "this is a multiline \
+copy/paste test"
+****
++
+[NOTE]
+====
+クリップボードの共有を求められ、次にアクションの確認を求められます。
+
+`Allow` をクリック -> image:intro/devspaces-share-clipboard.png[width=18%] -> 次に、`[✓] Do not ask me again` にチェックを入れる -> `Paste` ->
+image:intro/devspaces-paste-confirm.png[width=30%]
+====
++
+--
+WARNING: これらのキーコンボが常に機能するとは限らないことが報告されています。お使いのマシンが上記の説明に応答しない場合があります。右クリックや中クリックなど、他のキーまたはマウスクリックの代替手段をお試しください。
+--
+
+. ペースト操作が失敗し、_Dev Spaces_ に次の通知が表示される場合は、以下の手順を実行します。
++
+image::intro/clipboard-notification.png[width=30%]
++
+{blank}
++
+Web ブラウザの設定で、クリップボードの権限を有効にする場所を見つけてください。以下の画像は、_Chrome_ を使用してそれらを有効にする方法を示しています。
++
+image::intro/clipboard-settings.png[width=100%]
+
+{empty} +
+
+
+// === Tips for a Better Learning
+
+// If you have a wide or multi-monitor setup, it is mostly recommended to organise your browser tabs with the _Dev Spaces_ view next to your lab instructions side by side, as per the image below:
+
+// [.text-center]
+// image::intro/better-learning.png[width=80%]
+
+// {empty} +
+
+// You're now all set and ready to start your ride.
+
+// {empty} +
+
+
+
+
+
+[.verification]
+****
+ターミナルが表示され、コピー/ペースト操作が機能しましたか?
+
+[.success]
+これで作業を開始する準備が整いました。
+
+[.fail]
+上記のコマンドに従っていることを確認してください。もう一度試してください。
+****

@@ -1,0 +1,170 @@
+:imagesdir: ../../assets/images
+:page-time: 2
+include::partial$style.adoc[]
+
+[id="workshop-journey"]
+== ワークショップのジャーニー
+
+あなたは e コマースプラットフォームを運営する企業の統合開発者の役割を担います。ワークショップのラボを通じて、購入注文データを取り込む統合を構築し、カスタマーサポートのためのメッセージングシステムを接続し、エージェントが問題を解決するのを支援する AI を組み込み、その上にガバナンスを追加します。すべてアプリケーション統合と接続性ツールを使用します。
+
+{empty} +
+
+=== アプリケーション接続性と AI の融合
+
+統合と AI は、かつて別々の関心事でした。データフローが一方にあり、AI モデルがもう一方にありました。それが変わりつつあります。このワークショップでは、それらが単一のプラットフォームで一緒になります。
+
+統合エンジンはデータフローを処理します。システム間でデータを移動し、変換を適用し、マルチステッププロセスをオーケストレーションします。接続性レイヤーは、クラスター外に存在するデータベースへの安全なアクセスを提供します。イベントブローカーは、メッセージングプラットフォームをイベント駆動型アーキテクチャに分離します。AI サービスは、エージェント型の統合フローのために大規模言語モデルを利用可能にします。そして、ゲートウェイは LLM の前に配置され、認証を実施し、トークン消費のレート制限を行います。
+
+ラボを進めるにつれて、これらすべてを使用することになります。
+
+{empty} +
+
+=== ビジネスシナリオ
+
+あなたの会社は e コマースプラットフォームを運営しています。顧客が購入注文を出すと、システムはそれらを取り込み、データを変換し、データベースに保存し、請求書を生成します。顧客が注文に問題を見つけると、インスタントメッセージングプラットフォームを通じてサポートに連絡します。サポートエージェントが調査し、問題を修正し、請求書を再生成します。
+
+課題は、関係するシステムが互いに通信していないことです。データベースは別のインフラストラクチャ上にあります。メッセージングプラットフォームは切断されています。サポートチームは、問題を解決するためにシステム間を行き来しながら、すべてのステップを手動で処理します。ループに AI はなく、たとえあったとしても AI に関する制御もありません。
+
+このワークショップの各ラボは、これらのギャップの 1 つに取り組みます。
+
+{empty} +
+
+=== 何を構築するか
+
+ラボはストーリーに従います。各フェーズは、次のフェーズを設定する問題を解決します。
+
+{blank}
+
+[#journey-diagram.mermaid]
+----
+flowchart LR
+    A["Ingest purchase\norders"] -->|"customer spots\na problem"| B["Multi-channel\ncommunication"]
+    B -->|"agent needs\nhelp resolving"| C["AI-assisted\nsupport"]
+    C -->|"AI usage must\nbe controlled"| D["Govern AI\nconsumption"]
+
+    style A fill:#e8f5e9,stroke:#66bb6a,color:#000
+    style B fill:#e3f2fd,stroke:#42a5f5,color:#000
+    style C fill:#fff3e0,stroke:#fb8c00,color:#000
+    style D fill:#fce4ec,stroke:#ef5350,color:#000
+----
+
+[.overlay]
+****
+[.target]
+journey-diagram
+
+[.numbers]
+{x: 8.6, y: 96} +
+{x: 38, y: 96} +
+{x: 66, y: 96} +
+{x: 92, y: 96}
+****
+
+[.mermaid-hints-simple]
+****
+A | ① セキュアなデータ取り込み | コマースプラットフォームは EDI 形式で購入注文を送信します。Camel フローは EDI を XML に変換し、バックエンドデータベースにデータを保存します。データベースは別のインフラストラクチャ上にあるため、Service Interconnect がパブリックネットワークに何も公開せずに安全なリンクを提供します。このフローは PDF 請求書もレンダリングし、S3 ストレージにプッシュします。+
+B | ② マルチチャネルコミュニケーション | 顧客が請求書を確認し、間違いを見つけます。サポートに連絡しますが、顧客とサポートチームは異なるメッセージングプラットフォームを使用しています。+
+両方を接続して、一方からのメッセージがもう一方に表示されるようにします。エージェントは、顧客がどのプラットフォームを使用しているかを気にせずに、自分のポータルから応答できます。+
+C | ③ AI 支援による問題解決 | サポートエージェントは注文を検索し、データベースで修正し、請求書を再生成する必要があります。手動で行う代わりに、エージェントはメッセージングポータル内で AI ボットと会話します。+
+統合レイヤーはリクエストを LLM に送信し、LLM は何をすべきか (データベースのクエリ、レコードの更新、PDF の再生成) を決定して報告します。すべてが自然言語を使用して行われます。+
+D | ④ AI 消費のガバナンス | AI がワークフローの一部になると、制御が必要になります。誰が LLM を呼び出せるか? どれだけのトークンを消費できるか?+
+ゲートウェイは AI サービスの前に配置され、認証とトークンベースのレート制限を実施します。複数のサービス階層があり、それぞれに独自のトークン予算があります。1 つの階層が使い果たされると、システムは次の階層にフォールバックします。
+****
+TIP: ダイアグラムの各フェーズにカーソルを合わせると、詳細を確認できます。
+
+{empty} +
+
+=== 全体像
+
+以下のダイアグラムは、アーキテクチャの非常に高レベルなビューを示しており、さまざまなコンポーネントとそれらが互いにどのように相互作用するかを示しています。
+
+{empty} +
+
+[.mermaid]
+----
+flowchart LR
+
+    chatInner ~~~ Customer
+    chatInner ~~~ SupportAgent
+
+    Customer --> Shop -->|"EDI message"| Camel
+
+    Camel --> ServiceInterconnect{{"Service\nInterconnect"}} --> Database
+
+    Camel --- spacer1[" "]
+
+    SupportAgent --- spacer2[" "] --> AgenticCamel <--> ConnectivityLink --> LLM
+
+    AgenticCamel --- spacer1[" "] --> Storage
+    AgenticCamel --> ServiceInterconnect
+
+    subgraph chatOuter ["Customer Support Platform"]
+        subgraph chatInner [" "]
+        direction LR
+        ChatCustomer --- |Camel| Kafka --- |Camel| ChatAgent
+        end
+    end
+
+    chatOuter ~~~ SupportAgent
+    chatOuter ~~~ Customer
+
+    Camel@{ img: "../_images/common/integration-icon.svg", label: "Camel Integration", pos: "b", h: 80, w: 80, constraint: "on" }
+    Customer@{ img: "../_images/common/customer-icon.svg", label: "Customer", pos: "b", h: 80, w: 80, constraint: "on" }
+    Shop@{ img: "../_images/common/shop-icon.svg", label: "Shop", pos: "b", h: 80, w: 80, constraint: "on" }
+    Storage@{ img: "../_images/common/s3-icon.svg", label: "OpenShift<br>Data Foundation", pos: "b", h: 80, w: 80, constraint: "on" }
+    SupportAgent@{ img: "../_images/common/agent-icon.svg", label: "Support Agent", pos: "b", h: 80, w: 80, constraint: "on" }
+    LLM@{ img: "../_images/common/ai-model-icon.svg", label: "MaaS / LLM", pos: "b", h: 80, w: 80, constraint: "on" }
+    Database@{ img: "../_images/common/database-icon.svg", label: "Database", pos: "b", h: 70, w: 70, constraint: "on" }
+    AgenticCamel@{ img: "../_images/common/ai-icon.svg", label: "Agentic Camel", pos: "b", h: 80, w: 80, constraint: "on" }
+    ConnectivityLink@{ img: "../_images/common/guardrail-icon.svg", label: "Connectivity Link", pos: "b", h: 80, w: 80, constraint: "on" }
+    ChatCustomer@{ img: "../_images/common/customer-icon.svg", label: "Customer", pos: "b", h: 80, w: 80, constraint: "on" }
+    ChatAgent@{ img: "../_images/common/agent-icon.svg", label: "Support Agent", pos: "b", h: 80, w: 80, constraint: "on" }
+    Kafka@{ img: "../_images/common/kafka-icon.svg", label: "Kafka", pos: "b", h: 80, w: 80, constraint: "on" }
+
+    style ChatCustomer fill:none,stroke:none
+    style ChatAgent fill:none,stroke:none
+    style Kafka fill:none,stroke:none
+    style chatOuter fill:none,stroke:none
+    style chatInner fill:#fce4e4,stroke:#EE0000
+    style ServiceInterconnect fill:#f8b4b4,stroke:#EE0000,color:#333
+    style Customer fill:none,stroke:none
+    style Camel fill:none,stroke:none,font-weight:bold
+    style Shop fill:none,stroke:none
+    style Storage fill:none,stroke:none
+    style spacer1 fill:none,stroke:none,width:1px,height:1px
+    style spacer2 fill:none,stroke:none,width:1px,height:1px
+    style SupportAgent fill:none,stroke:none
+    style LLM fill:none,stroke:none
+    style Database fill:none,stroke:none
+    style AgenticCamel fill:none,stroke:none
+    style ConnectivityLink fill:none,stroke:none
+----
+
+NOTE: 各ラボには、より詳細なレベルでの独自の詳細なアーキテクチャダイアグラムが含まれています。これは、エンドツーエンドでピースがどのように組み合わされるかを示しているだけです。
+
+{empty} +
+
+=== 完全なテクノロジースタック
+
+以下は、ワークショップで操作するテクノロジーのスタックです。これらを組み合わせることで、アジャイルでスケーラブルな統合ソリューションの可能性が解き放たれ、コンテナ化されたワークフローのシームレスなオーケストレーション、パイプライン全体での回復力のあるデータ永続化、および最小限の複雑さでハイブリッドクラウドアーキテクチャを最新化するイベント駆動型マイクロサービスの迅速なデプロイが可能になります。
+
+* https://www.redhat.com/en/products/application-foundations[Red Hat Application Foundations,window=_blank]: アプリケーションの構築、デプロイ、運用を支援するために設計されたコンポーネントのセットです。とりわけ、ワークショップで使用する以下の製品が含まれています。
+
+** https://developers.redhat.com/products/red-hat-build-of-apache-camel[Red Hat build of Apache Camel,window=_blank]: 合理化されたアプリケーション統合のための多目的ツールキットで、Quarkus と Spring Boot ランタイムの両方で実行される多様なシステムを接続するプラクティスを簡素化および標準化します。
+
+** https://developers.redhat.com/products/streams-for-apache-kafka[Red Hat Streams for Apache Kafka,window=_blank]: Apache Kafka プロジェクトに基づいており、マイクロサービスやその他のアプリケーションが非常に高いスループットと非常に低いレイテンシでデータを共有できる分散バックボーンを提供します。
++
+{blank}
+
+* https://developers.redhat.com/products/openshift-dev-spaces[Red Hat OpenShift Dev Spaces,window=_blank]: 迅速なクラウドアプリケーション開発のための OpenShift ワークスペースとブラウザ内 IDE を提供する、協調的な Kubernetes ネイティブ開発ソリューションです。
+
+* https://www.redhat.com/en/technologies/cloud-computing/openshift[Red Hat OpenShift,window=_blank]: 選択したハイブリッドクラウドインフラストラクチャ上で、大規模にアプリケーションを構築、最新化、デプロイできる統合アプリケーション開発プラットフォームです。
+
+* https://www.redhat.com/en/technologies/cloud-computing/openshift-data-foundation[Red Hat OpenShift Data Foundation,window=_blank]: Red Hat OpenShift と統合され、最適化された永続的なソフトウェア定義ストレージと必須のデータサービスです。
+
+* https://www.redhat.com/en/technologies/cloud-computing/connectivity-link[Red Hat Connectivity Link,window=_blank]: ネットワーク境界を越えてアプリケーションを接続するための安全でスケーラブルなソリューションで、異なる環境で実行されるサービス間のシームレスな通信を可能にします。
+
+* https://www.redhat.com/en/technologies/cloud-computing/service-interconnect[Red Hat Service Interconnect,window=_blank]: OpenShift で実行されているアプリケーションが、クラスター外に存在するデータベースやその他のサービスにパブリックネットワークに公開せずにアクセスできる安全な接続性ソリューションです。
+
+{empty} +
+

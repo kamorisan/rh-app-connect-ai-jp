@@ -1,0 +1,833 @@
+:imagesdir: ../../assets/images
+:page-time: 11
+include::partial$style.adoc[]
+
+[id='lab4-agentic-flow']
+== AI アシスタントの開発
+
+=== Camel ルートを開く
+
+エディタのファイルエクスプローラーで、以下のファイルをクリックします。Kaoto が自動的に開き、ルートをビジュアル図として表示します。
+
+--
+[.indent2]
+📁 workshop +
+&nbsp;&nbsp;📁 lab +
+&nbsp;&nbsp;&nbsp;&nbsp;📁 agent +
+pass:[<mark style="padding-left: 2rem; background-color: white; color: purple"><b><i>&nbsp;!&nbsp;&nbsp;</i></b></mark>] *agent.camel.yaml* +
+--
+
+[TIP]
+--
+.Kaoto は初めてですか?
+[%collapsible]
+====
+include::../_shared/kaoto-intro.adoc[]
+====
+--
+
+
+Kaoto はファイルを開き、含まれるすべてのルート定義を表示します。このファイルには複数のルートが含まれていますが、焦点を当てたいのはメインの Agentic フローです。
+
+ルートが縦に表示されている場合があります。読みやすくするために、キャンバスの下部にある中央のボタンをクリックして水平レイアウトに切り替えます。
+
+[.bordered]
+image::m1/kaoto-horizontal-layout.png[width=50%]
+
+{empty} +
+
+ファイルには複数のルートが含まれています。メインの Agentic フローに焦点を当てるには、以下を実行します。
+
+. 左上のツールバーの *Routes* ドロップダウンをクリック
+. リストから `rocketchat-to-agent` を選択
++
+{empty} +
++
+[#kaoto-routes-m4]
+[.bordered]
+image::m4/kaoto-routes-dropdown.png[width=50%]
+
+[.overlay]
+****
+[.target]
+kaoto-routes-m4
+
+[.arrows]
+{x: 24, y: 24, rot: 210, size: .8}
+{x: 30, y: 63, rot: 230, size: .8}
+
+[.numbers]
+{x: 33, y: -8, size: 1.5}
+{x: 45, y: 39, size: 1.5}
+****
+
+{empty} +
+
+ルートをキャンバスの中央に配置するには、下部にある *Reset View* ボタンをクリックします。
+
+{blank}
+
+[.bordered]
+image::m1/kaoto-reset-view.png[width=50%]
+
+TIP: マウスホイールを使用してキャンバスをズームイン/ズームアウトし、クリック&ドラッグでビューをパンできます。
+
+{empty} +
+
+これで、カスタマーサポートフローの開始点となる、作業対象のルートが表示されます。
+
+{blank}
+
+[#kaoto-agent-route]
+[.bordered]
+image::m4/kaoto-agent-route.png[width=90%]
+
+[.overlay]
+****
+[.target]
+kaoto-agent-route
+
+[.arrows]
+{x: 35.5, y: 72, rot: 0, size: 1, color: "red"}
+{x: 52.5, y: 72, rot: 0, size: 1, color: "red"}
+
+[.numbers]
+{x: 35.5, y: 117, size: 1.2, color: "red"}
+{x: 52.5, y: 117, size: 1.2, color: "red"}
+****
+
+{empty} +
+
+左から右に読むと、ルートは _Rocket.Chat_ からのメッセージをリッスンし、テキストを抽出しますが、フローは不完全です。`set system prompt` ステップは無効になっており、pass:[<code style="background-color: #dde4f6; color: #335;">To do: Agent</code>] ブロックには、ユーザーが何を言っても "Hello World" を返す `dummy response` のみが含まれています。
+
+この演習では、このフローを段階的に完成させるようにガイドされます。
+
+. `set system prompt` ステップを有効化 — これにより AI エージェントの動作方法が指示されます
+. `dummy response` を MaaS を利用した AI エージェントに置き換え、実際の顧客リクエストを処理するためのツールを段階的に装備します
+
+{empty} +
+
+=== 開発ループの開始
+
+この時点から、迅速な開発サイクルで作業します。_Camel JBang_ は開発モードで実行されるため、ルートに加えた変更はすべて即座に反映されます。フローを変更し、ファイルを保存すると、再起動することなく新しい動作をすぐに観察できます。
+
+まず、Camel ルートをそのまま実行して、プレースホルダーの動作を確認します。
+
+{blank}
+
+[.copypaste]
+****
+camel run agent --dev
+****
+
+[TIP]
+--
+.このコマンドは何をしますか?
+[%collapsible]
+====
+* `camel run agent` — `agent` ディレクトリ配下のリソースをロードし、その中で定義されたルートを実行します。
+* `--dev` — 開発モード。ソースファイルへの変更を保存すると自動的にリロードします。
+====
+--
+
+_Camel_ が完全に起動するまで待ちます。ターミナルに `...(agent) started...` と表示されるはずです。
+
+_Rocket.Chat_ ウィンドウに切り替えます。
+
+TIP: まだログインしていない場合は、xref:m2/m2.2.adoc[Rocket.Chat プラットフォームのオンボーディング,window=_blank] 手順に従ってください(新しいタブで開きます)。
+
+左側のサイドバーで、あなたのユーザー番号に一致する `ai-support` チャネルを見つけて選択します。
+
+[subs=attributes]
+++++
+<div style="display: inline-flex; align-items: center; gap: 8px; background: #2f343d; border-radius: 4px; padding: 6px 12px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; margin: 8px 0;">
+  <span style="width: 32px; height: 32px; background: #6c757d; color: white; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 16px;">A</span>
+  <span style="color: #ccc; font-size: 15px;">&#x2317; <b>ai-support<span id="rc-channel-num"></span></b></span>
+</div>
+<script>
+(function() {
+  var el = document.getElementById('rc-channel-num');
+  function resolve() {
+    var name = document.cookie.replace(/(?:(?:^|.*;\s*)username\s*=\s*([^;]*).*$)|^.*$/, '$1');
+    if (!name) {
+      var uv = document.querySelector('.uservar');
+      if (uv) name = uv.textContent;
+    }
+    var num = (name || '').replace(/\D/g, '');
+    el.textContent = num || 'N';
+  }
+  if (document.readyState === 'complete') resolve();
+  else window.addEventListener('load', resolve);
+})();
+</script>
+++++
+
+次に、シンプルなメッセージを入力します。
+
+{blank}
+
+[.copypaste]
+****
+Hi
+****
+
+Camel ボットがメッセージを受け取り、`Hello World` で応答します。これにより、ルートがエンドツーエンドで機能していることが確認されます。
+
+{blank}
+
+:fig-time: 5:05 PM
+:fig-user-msg: Hi
+:fig-bot-msg: Hello World
+include::_figures/rc-interaction.adoc[]
+
+これは予想通りです。ルートはまだハードコードされたダミーレスポンスを使用しています。次のステップでは、これを推論して自然に応答できる実際の AI エージェントに置き換えます。
+
+{empty} +
+
+=== AI エージェントの接続
+
+次に、ダミーレスポンスを実際の AI エージェントに置き換えます。_Kaoto_ キャンバスに戻り、以下の手順に従います。
+
+{empty} +
+
+. * システムプロンプトを有効化*
++
+`set system prompt` ステップは現在無効になっています。AI エージェントがそれを使用できなかったため、グレーアウトされています。
++
+[caption=]
+.有効化します。
+[cols="1a,6a"]
+|===
+|
+[.bordered]
+[#kaoto-enable-step]
+image::m4/kaoto-enable-step.png[width=100%]
+
+[.overlay]
+****
+[.target]
+kaoto-enable-step
+
+[.numbers]
+{x: 80, y: 5, size: 8}
+****
+|
+. ステップにマウスオーバーし、{btn-enable} ボタンをクリックします({nbsp}{btn-replace}{nbsp} ボタンの隣)。
+|===
+
+. * ダミーレスポンスを Agent に置き換え*
++
+`dummy response` ステップはプレースホルダーで、常に "Hello World" を返します。これを MaaS に接続する _LangChain4j Agent_ コンポーネントに置き換えます。
++
+1. `dummy response` ステップにマウスオーバーし、フローティング {nbsp}{btn-replace}{nbsp} ボタンをクリックします。
+1. {ui-filter} に `lang` と入力して _LangChain4j Agent_ コンポーネントを見つけ、選択します。
+1. _LangChain4j Agent_ ステップをクリックして設定パネルを開きます。
+1. `Required` 設定タブを選択します。
+1. `Agent Id` を以下に設定します。
++
+{blank}
++
+[.copypaste]
+****
+myagent
+****
++
+image::m4/kaoto-agent-steps.png[width=100%]
++
+{empty} +
++
+開発モードで実行しているため、_Camel_ は自動的にホットリロードされます。ターミナルを見てください。ログでエージェントが実行されていることが確認できるはずです。
++
+{blank}
++
+++++
+<pre style="background-color: #181818; padding: 10px 15px; line-height: 1.4; white-space: pre-wrap; font-family: monospace; font-size: 12px; color: #818181">2026-03-24 18:14:11.113  <span style="color:#A649A6">INFO</span> <span style="color:#10A9CD">camel.support.RouteWatcherReloadStrategy</span> : <span style="color:#fff">Routes reloaded summary</span> (total:<span style="color:#0FBC7A">2</span> started:<span style="color:#0FBC7A">2</span>)
+2026-03-24 18:14:11.115  <span style="color:#A649A6">INFO</span> <span style="color:#10A9CD">camel.support.RouteWatcherReloadStrategy</span> :     Started <span style="color:#0FBC7A">rocketchat-to-agent</span> (platform-http:///ai-support)
+2026-03-24 18:14:11.116  <span style="color:#A649A6">INFO</span> <span style="color:#10A9CD">camel.support.RouteWatcherReloadStrategy</span> :     Started <span style="color:#0FBC7A">to-rocketchat</span> (direct://to-rocketchat)</pre>
+++++
++
+{empty} +
+
+. * 更新されたフローを確認*
++
+システムプロンプトがアクティブになり(1)、AI エージェントがダミーレスポンスに置き換わりました(2)。ルートは以下のようになっているはずです。
++
+{blank}
++
+[.bordered]
+[#kaoto-agent-route-complete]
+image::m4/kaoto-agent-route-complete.png[width=90%]
++
+
+[.overlay]
+****
+[.target]
+kaoto-agent-route-complete
+
+[.arrows]
+{x: 35.5, y: 72, rot: 0, size: 1, color: "red"}
+{x: 52.5, y: 72, rot: 0, size: 1, color: "red"}
+
+[.numbers]
+{x: 35.5, y: 117, size: 1.2, color: "red"}
+{x: 52.5, y: 117, size: 1.2, color: "red"}
+****
++
+{empty} +
+
+. * エージェントとやり取り*
++
+_Rocket.Chat_ ウィンドウに戻り、以下を入力します。
++
+{blank}
++
+[.copypaste]
+****
+Hi again
+****
++
+AI エージェントがメッセージを処理します。MaaS 経由で LLM に送信し、LLM がそれについて推論し、自然言語の応答を返します。以下のような応答が表示されるはずです。
++
+{blank}
++
+:fig-time: 5:06 PM
+:fig-user-msg: Hi again
+:fig-bot-msg: Hello! How can I assist you today?
+include::_figures/rc-interaction.adoc[]
++
+{empty} +
++
+ボットは応答していますが、実際の作業はできますか? +
+* まだできません*。MCP サーバーとツールは演習に存在しますが、まだアクティブではありません。
++
+{blank}
++
+具体的なリクエストをしてみます。
++
+{blank}
++
+[.copypaste]
+****
+Can you show me invoice 61356291
+****
++
+NOTE: Lab にはサンプル請求書(`61356291`)が用意されています。上記のコマンドで参照されているのはこれです。
++
+TIP: Ingestion Lab で生成した請求書を取得することもできます。以前の演習の請求書番号を自由に使用してください。
++
+{empty} +
++
+ボットは次のように応答します。
++
+{blank}
++
+:fig-time: 5:07 PM
+:fig-user-msg: Can you show me invoice 61356291
+:fig-bot-msg: I'm sorry, I don't have the capability to retrieve that PDF right now.
+include::_figures/rc-interaction.adoc[]
++
+予想どおり、ボットはリクエストを拒否します。
++
+--
+.なぜボットはそのように応答したのですか?
+[caption=]
+====
+AI エージェントは必要なツールにアクセスできません。MCP サーバーがまだ接続されていません。
+
+`system.message` ファイルには、AI エージェントの動作を導くシステムプロンプトが含まれています。そのルールの 1 つは、適切なツールがない場合にモデルに明示的に拒否するように指示しています。
+
+----
+# CRITICAL CONSTRAINTS
+* **NO TOOL, NO URL:** If there is no tool fit for the job (missing),
+  you MUST return Pattern 2 with the text: "I'm sorry, I don't have
+  the capability to retrieve that PDF right now."
+----
+
+ツールを登録すると、エージェントは自動的にそれらを検出して使用します。
+====
+--
+
+{empty} +
+
+=== MCP サーバーの接続
+
+プロジェクトには、Camel Agentic フローに必要なツールを提供する MCP サーバーが含まれていますが、エージェントはまだそれらについて知りません。Agentic フローに接続する必要があります。
+
+下の図は、Agentic Integration(MCP がアクティブになると)が AI モデルからのツール呼び出しをルーティングする方法を示しています。2 つの MCP サーバーが異なるツールセットを提供します。Node.js と Camel Quarkus です。AI モデルがツールを必要とするとき、Agentic Integration はリクエストを適切な MCP サーバーにルーティングし、MCP サーバーはバックエンドシステムに対してツールを実行し、結果を返します。
+
+[.mermaid]
+----
+flowchart LR
+
+    MaaS <-->|Tool calls| INTLabel
+
+    INTLabel <--> |"Toolset 1"| NodeJSLabel
+    INTLabel <--> |"Toolset 2"| CamelQuarkusLabel
+    NodeJSLabel --> |"Integrations"| ToolsInner
+    CamelQuarkusLabel --> |"Integrations"| ToolsInner
+
+    INTLabel[⚙️ <span style='font-weight:bold;font-size:1.2em;color: #EE0000'>Agentic Integration\n</span><p style='margin-top:5px'/><div style='border: solid 1px red; padding: 10px;background-color: #fce4e4'><div style='padding: 5px 0px 5px 25px;text-align:left;color: black;'>• AI reasoning<br>• Tool calling<br>• Integrations</div></div>\n]
+
+    subgraph ToolsLabel ["<br><br><br>Backend Systems&nbsp;"]
+        subgraph ToolsInner [" "]
+            direction LR
+            DB ~~~ S3 ~~~ HD
+        end
+    end
+
+    subgraph NodeJSLabel [" "]
+        NodeJS
+    end
+
+  subgraph CamelQuarkusLabel [" "]
+        CamelQuarkus
+    end
+
+    MaaS@{ img: "../_images/common/ai-model-icon.svg", label: "AI Model", pos: "b", h: 80, w: 80, constraint: "on" }
+    NodeJS@{ img: "../_images/common/nodejs-icon.svg", label: "MCP NodeJS", pos: "b", h: 80, w: 80, constraint: "on" }
+    CamelQuarkus@{ img: "../_images/common/camel-quarkus-icon.svg", label: "MCP Camel Quarkus", pos: "b", h: 80, w: 80, constraint: "on" }
+    DB@{ img: "../_images/common/database-icon.svg", label: "Database", pos: "b", h: 70, w: 70, constraint: "on" }
+    S3@{ img: "../_images/common/s3-icon.svg", label: "S3 / ODF", pos: "b", h: 70, w: 70, constraint: "on" }
+    HD@{ img: "../_images/common/helpdesk-icon.svg", label: "HelpDesk", pos: "b", h: 70, w: 70, constraint: "on" }
+
+    style MaaS fill:none,stroke:none
+    style NodeJS fill:none,stroke:none
+    style CamelQuarkus fill:none,stroke:none
+    style DB fill:none,stroke:none
+    style S3 fill:none,stroke:none
+    style HD fill:none,stroke:none
+    style INTLabel fill:none,stroke:none
+    style NodeJSLabel fill:none,stroke:none
+    style CamelQuarkusLabel fill:none,stroke:none
+    style ToolsLabel fill:none,stroke:none,color:#EE0000,font-weight:bold
+    style ToolsInner fill:#fce4e4,stroke:#EE0000
+----
+
+NOTE: Agentic Integration は、異なる言語で実装された MCP サーバーと連携できます。この Lab には Node.js MCP サーバーと Camel Quarkus MCP サーバーが含まれており、それぞれが AI モデルに異なるツールを提供します。
+
+
+[TIP]
+--
+Camel では、ツールを定義するために MCP サーバーは必要ありません。`langchain4j-tools` コンポーネントで始まる通常のルートとして直接定義できます。ルートはツールが何をするかを記述します。エージェントはタグを介して自動的にそれを検出し、必要に応じて呼び出します。
+
+たとえば、指定された請求書の PDF URL を取得するローカルツールを定義する方法は次のとおりです。
+
+image::m4/kaoto-tool-route.png[width=50%]
+
+ルートは `langchain4j-tools` ソースから始まり、一連のステップを通じてリクエストを処理し、結果を LLM に返します。特別な配線は必要ありません。Camel はタグを使用してエージェントとツールをマッチングします。エージェントのタグがツールのタグと一致すると、エージェントはそのツールを呼び出すことができます。
+--
+
+{empty} +
+
+. *MCP サーバーの接続*(Node.js と Camel Quarkus)
++
+[loweralpha]
+1. kbd:[CTRL+C] でターミナルで実行中のプロセスを停止します。
+1. エージェントの設定ファイルを開きます。
++
+&nbsp;&nbsp;📁 lab +
+&nbsp;&nbsp;&nbsp;&nbsp;📁 agent +
+pass:[<mark style="padding-left: 2rem; background-color: white; color: grey"><b>&nbsp;⚙&nbsp;&nbsp;</b></mark>] *application.properties*
++
+1. MCP サーバーのプロパティのコメントを解除します。以下のようになるはずです。
++
+{blank}
++
+++++
+<pre style="background-color: #1F1F1F; padding: 10px 15px; line-height: 1.4; white-space: pre-wrap; font-family: monospace; font-size: 14px; color: #CBCBCB"><span style="color: #689956"># MCP server (Node JS)</span>
+camel.component.langchain4j-agent.mcpServer<span style="color: #FFD800">[</span>nodejs.transportType<span style="color: #FFD800">]</span>=http
+camel.component.langchain4j-agent.mcpServer<span style="color: #FFD800">[</span>nodejs.url<span style="color: #FFD800">]</span>=http://localhost:9090/mcp
+
+<span style="color: #689956"># MCP server (Camel Quarkus)</span>
+camel.component.langchain4j-agent.mcpServer<span style="color: #FFD800">[</span>quarkus.transportType<span style="color: #FFD800">]</span>=http
+camel.component.langchain4j-agent.mcpServer<span style="color: #FFD800">[</span>quarkus.url<span style="color: #FFD800">]</span>=http://localhost:9091/mcp</pre>
+++++
++
+{blank}
++
+1. 次に、`mcp` スクリプトを使用して MCP サーバーを起動します。
++
+{blank}
++
+[.copypaste]
+****
++++./mcp start+++
+****
++
+{blank}
++
+ターミナルで MCP サーバーが起動するのが確認できるはずです。
++
+{blank}
++
+++++
+<pre style="background-color: #1F1F1F; padding: 10px 15px; line-height: 1.4; white-space: pre-wrap; font-family: monospace; font-size: 14px; color: #CBCBCB"><span style="color: #07BC7A">[INFO]</span> <span style="color: #4F8ED2">[Node.js]</span> Starting MCP server...
+<span style="color: #07BC7A">[INFO]</span> <span style="color: #4F8ED2">[Node.js]</span> Starting server...
+<span style="color: #07BC7A">[INFO]</span> <span style="color: #4F8ED2">[Node.js]</span> Server started (PID: 89810)
+<span style="color: #07BC7A">[INFO]</span> <span style="color: #4F8ED2">[Node.js]</span> Endpoint: http://localhost:9090/mcp
+
+<span style="color: #07BC7A">[INFO]</span> <span style="color: #F5F541">[Quarkus]</span> Starting MCP server...
+<span style="color: #07BC7A">[INFO]</span> <span style="color: #F5F541">[Quarkus]</span> Starting Quarkus dev mode...
+<span style="color: #07BC7A">[INFO]</span> <span style="color: #F5F541">[Quarkus]</span> Waiting for Quarkus to start (this may take 10–20 seconds)...
+<span style="color: #07BC7A">[INFO]</span> <span style="color: #F5F541">[Quarkus]</span> Server started (PID: 89867)
+<span style="color: #07BC7A">[INFO]</span> <span style="color: #F5F541">[Quarkus]</span> Endpoint: http://localhost:9091/mcp</pre>
+++++
++
+[TIP]
+--
+.初回起動の遅延
+[%collapsible]
+====
+Camel Quarkus MCP サーバーを初めて起動する場合、コードのコンパイルと依存関係のダウンロードが必要です。これには 1〜2 分かかることがあります。
+
+起動ログを以下のコマンドで監視できます。
+
+{blank}
+
+[.copypaste]
+****
++++./mcp logs quarkus -f+++
+****
+
+`-f` フラグでログをリアルタイムで追跡します。
+
+{blank}
+
+Camel Quarkus は、ルートが起動し、最終的な起動メッセージが表示されたら準備完了です。
+
+{blank}
+
+++++
+<pre style="background-color: #1F1F1F; padding: 10px 15px; line-height: 1.4; white-space: pre-wrap; font-family: monospace; font-size: 14px; color: #CBCBCB">... (Quarkus Main Thread) Routes startup (total:6 started:6 kamelets:1)
+... (Quarkus Main Thread)     Started route1 (direct://tool-amend-invoice)
+... (Quarkus Main Thread)     Started get-invoice-data (direct://get-invoice-data)
+... (Quarkus Main Thread)     Started route2 (direct://tool-get-data)
+... (Quarkus Main Thread)     Started route3 (direct://tool-create-ticket)
+... (Quarkus Main Thread)     Started store-pdf-s3 (direct://store-pdf-s3)
+... (Quarkus Main Thread)     Started route4 (direct://tool-share-ticket)
+<span style="background-color: #F5F541; color: #1F1F1F; padding: 2px 4px;">... (Quarkus Main Thread) Apache Camel 4.18.2 (camel-1) started in 1s543ms</span></pre>
+++++
+
+{blank}
+
+Apache Camel が起動したことを示すハイライト行が表示されたら、サーバーは準備完了です。
+====
+--
++
+[TIP]
+--
+.MCP サーバーが実行中かどうかを確認する方法
+[%collapsible]
+====
+以下のコマンドを実行することで、いつでも MCP サーバーのステータスを確認できます。
+
+{blank}
+
+[.copypaste]
+****
++++./mcp status+++
+****
+
+{blank}
+
+以下のような出力が表示されるはずです。
+
+{blank}
+
+++++
+<pre style="background-color: #1F1F1F; padding: 10px 15px; line-height: 1.4; white-space: pre-wrap; font-family: monospace; font-size: 14px; color: #CBCBCB"><span style="color: #07BC7A">[INFO]</span> Checking MCP servers status...
+
+<span style="color: #07BC7A">[INFO]</span> <span style="color: #4F8ED2">[Node.js]</span> Server is <span style="color: #07BC7A">RUNNING</span> (PID: 89810)
+<span style="color: #07BC7A">[INFO]</span> <span style="color: #4F8ED2">[Node.js]</span> Endpoint: http://localhost:9090/mcp
+
+<span style="color: #07BC7A">[INFO]</span> <span style="color: #F5F541">[Quarkus]</span> Server is <span style="color: #07BC7A">RUNNING</span> (PID: 89867)
+<span style="color: #07BC7A">[INFO]</span> <span style="color: #F5F541">[Quarkus]</span> Endpoint: http://localhost:9091/mcp</pre>
+++++
+====
+--
++
+{empty} +
+
+. *Camel エージェントを再起動*
++
+MCP サーバーが実行中で、エージェントが設定されました。新しい設定を読み込むために再起動します。
++
+{blank}
++
+[.copypaste]
+****
+camel run agent
+****
++
+{empty} +
+
+. * 試してみる*
++
+_Rocket.Chat_ に戻り、再度質問します。
++
+{blank}
++
+[.copypaste]
+****
+Can you show me invoice 61356291
+****
++
+[TIP]
+--
+.AI がまだヘルプできないと言う場合は?
+[%collapsible]
+====
+このワークショップでは小さな LLM を使用しているため、一貫性がない場合があります。システムプロンプトは応答する前にツールを再評価するように指示していますが、時々ツールが利用できないかのように応答することがあります。例えば:
+
+{blank}
+
+:fig-time: 5:10 PM
+:fig-user-msg: Can you show me invoice 61356291
+:fig-bot-msg: I'm sorry, I don't have the capability to retrieve that PDF right now.
+include::_figures/rc-interaction.adoc[]
+
+これが発生した場合、以下のオプションのいずれかまたは両方を試してください。
+
+1. より具体的なリクエストを送信します。
++
+{blank}
++
+[.copypaste]
+****
+Please try again using the tool to get invoices
+****
++
+これにより、LLM が正しいツールを指すようになり、通常は機能します。
++
+{blank}
+2. kbd:[CTRL+C] でプロセスを停止し、再起動します。新しい起動により、LLM にクリーンなツールリストが提供されます。
+
+====
+--
++
+すべてがうまくいけば、今回は LLM がツールを発見し、呼び出し、請求書を返します。
++
+{blank}
++
+:fig-time: 6:47 PM
+:fig-user-msg: Can you show me invoice 61356291
+:fig-bot-msg: Here is the PDF for Invoice 61356291.
+:fig-attach-title: Invoice 61356291 PDF ▾
+:fig-attach-desc: Click to view or download
+include::_figures/rc-interaction-attach.adoc[]
++
+{blank}
++
+The bot identified the right tool, retrieved the invoice, and returned a download link to the support agent. Clicking the link opens the PDF in a new tab.
++
+{blank}
++
+.See the sample invoice
+[%collapsible]
+=====
+{blank}
+
+include::_figures/invoice-pdf.adoc[]
+=====
+
+{empty} +
+
+=== Amend the invoice
+
+The ai-bot can do more than just retrieve data — it can act on it. Imagine the customer has changed their mind and wants to return one of the items. Ask the AI assistant to amend the invoice:
+
+{blank}
+
+[.copypaste]
+****
+The customer would like to return stemless wine glasses, could you please adjust the invoice?
+****
+
+The agentic system inspects the invoice, identifies the matching item, triggers the necessary tools to update the database, and responds with a summary of the changes:
+
+{blank}
+
+:fig-time: 6:49 PM
+:fig-user-msg: The customer would like to return stemless wine glasses, could you please adjust the invoice?
+:fig-bot-msg: The database records have been updated. The stemless wine glasses item (Item 4) has been removed, and the summary values have been recalculated. Would you like to see the new PDF invoice?
+include::_figures/rc-interaction.adoc[]
+
+The agentic system acted autonomously — it inspected the invoice, identified the item, updated the quantity in the database, recalculated the totals, and confirmed the changes. All from a single natural language request.
+
+Notice the bot's response — it may suggest viewing the updated invoice (LLMs are unpredictable, so the exact wording varies). If it does, simply reply `yes`. If it doesn't, ask to see the amended invoice:
+
+{blank}
+
+[.copypaste]
+****
+Can you show me the updated invoice?
+****
+
+Either way, the bot responds with the updated PDF link:
+
+{blank}
+
+:fig-time: 6:50 PM
+:fig-bot-msg: Here is the updated PDF for Invoice 61356291.
+:fig-attach-title: Invoice 61356291 PDF ▾
+:fig-attach-desc: Click to view or download
+include::_figures/rc-bot-attach.adoc[]
+
+Click the link to open the regenerated invoice.
+
+{blank}
+
+.See a sample of the amended invoice
+[%collapsible]
+====
+{blank}
+
+include::_figures/invoice-pdf-amended.adoc[]
+====
+
+NOTE: Notice the red *Amended* tag in the upper-right corner of the invoice — this indicates the document has been modified from the original.
+
+Inspect the document and verify the modifications are correct — the stemless wine glasses (item 4) should be removed, and the totals recalculated accordingly.
+
+{empty} +
+
+=== Raise a ticket
+
+A customer support process rarely ends with a single action. Returning an item involves multiple departments — confirming the goods were received, processing the refund, updating inventory, notifying the customer. Rather than handling each step manually, ask the AI agent to raise a ticket that coordinates everything:
+
+{blank}
+
+[.copypaste]
+****
+Could you please raise a ticket? Include the details explained, and ask the right departments to refund the customer accordingly.
+****
+
+The agentic system gathers the context from the conversation, creates a ticket in the HelpDesk system, and responds with a confirmation:
+
+{blank}
+
+:fig-time: 6:52 PM
+:fig-user-msg: Could you please raise a ticket? Include the details explained, and ask the right departments to refund the customer accordingly.
+:fig-bot-msg: A ticket has been created with ID 1025. Would you like to share this ticket with the customer?
+include::_figures/rc-interaction.adoc[]
+
+{empty} +
+
+IMPORTANT: Before going any further, make sure you have already onboarded to _Matrix_ and accepted the room invitation — the ticket will be shared with the customer there. Remember, _Matrix_ represents the customer side, while _Rocket.Chat_ is where the support agent works. If you haven't done this yet, follow the xref:m2/m2.1.adoc[Matrix platform onboarding,window=_blank] instructions.
+
+The interaction above illustrates a simple request and response — but because LLMs are non-deterministic, the bot may have responded differently. Here's what to expect and how to handle each case:
+
+* **The bot asks to share the ticket** (as shown above) — reply with:
++
+{blank}
++
+[.copypaste]
+****
+Yes, please share it with the customer.
+****
++
+{blank}
+
+* **The bot doesn't mention sharing at all** — ask it explicitly:
++
+{blank}
++
+[.copypaste]
+****
+Could you share the ticket with the customer?
+****
++
+{blank}
++
+* **The bot shares the ticket automatically** without asking — no action needed, skip ahead.
++
+{empty} +
+
+Either way, the final outcome is the same — the bot shares the ticket and the customer receives a link to the HelpDesk system:
+
+{blank}
+
+:fig-time: 6:53 PM
+:fig-bot-msg: The ticket #1025 has been successfully shared with the customer. They will receive a link to the HelpDesk system.
+:fig-attach-title: Ticket 1025 ▾
+:fig-attach-desc: Click to open HelpDesk and select ticket 1025
+include::_figures/rc-bot-attach.adoc[]
+
+Remember — the customer communicates from the _Matrix_ messaging platform. The bot indicated the ticket was shared, which means the customer should have received a message with the ticket reference. Switch to your _Matrix_ window and check.
+
+You should see a message like this:
+
+{blank}
+
+:fig-time: 11:05
+:fig-sender: ai@rocketchat:
+:fig-msg: pass:[&#x1F4C4; Ticket <span style="color: #6D28D9; font-weight: bold;">#1025</span> created.<br>(Click to open in HelpDesk)]
+include::_figures/matrix-message.adoc[]
+
+{empty} +
+
+=== Verify the ticket from the customer's perspective
+
+Now put yourself in the customer's shoes. The customer received a message in _Matrix_ with a link to the _Globex HelpDesk_ ticketing system. Click the ticket link in the _Matrix_ window.
+
+A new tab opens with the _Globex HelpDesk_ login page:
+
+{blank}
+
+include::_figures/helpdesk-login.adoc[]
+
+Log in using the credentials below:
+
+* *Username*:
++
+[.copypaste]
+****
+{user-username}
+****
+
+* *Password*:
++
+[.copypaste]
+****
+[.path]
+/credentials/im
+
+[.default]
+password
+
+REPLACE
+****
+
+{empty} +
+
+Once logged in, the _Globex HelpDesk_ displays the list of open tickets. You should see the ticket the AI agent just created:
+
+{blank}
+
+include::_figures/helpdesk-tickets.adoc[]
+
+Click the ticket to inspect its details. The AI agent composed the ticket body from the conversation — it includes a summary of the changes and a link to the updated invoice:
+
+{blank}
+
+include::_figures/helpdesk-ticket-detail.adoc[]
+
+The full circle is complete: the AI assistant retrieved an invoice, amended it, raised a ticket with all the relevant details, and shared it with the customer across messaging platforms. All from natural conversation.
+
+{empty} +
+
+[.verification]
+****
+Can you see the ticket details and the link to the updated invoice in the _Globex HelpDesk_?
+
+[.success]
+Well done — you've built an agentic flow that can retrieve, reason about, and modify data, raise tickets, and coordinate across departments through natural conversation.
+
+[.fail]
+Review your steps — make sure the agentic flow has tools enabled (`Tags` = `all`) and the system prompt is active. Check the _Matrix_ window for the correct room.
+****
+
+{empty} +
+
+
+

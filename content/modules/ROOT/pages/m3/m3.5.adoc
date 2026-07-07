@@ -1,0 +1,510 @@
+:imagesdir: ../../assets/images
+:page-time: 1
+include::partial$style.adoc[]
+
+[id="deploy-test"]
+== デプロイとテスト [.small]#(保留中)#
+
+多くのことをカバーしました。次は、新しいデータフローをデプロイします。
+
+[NOTE]
+====
+データフローの分離で間違いを犯した可能性があります。
+
+* フローに自信がある場合は、このメモを無視してデプロイプロセスを続行してください。
+* 安全なルートを取りたい場合は、以下のコマンドを実行して、フローをデプロイ可能な状態にリセットしてください。
++
+[.copypaste]
+****
+step 9
+****
++
+pass:[<details>
+  <summary>
+    <span class="triangle"></span>
+    <span class="sumtext">詳細についてはクリック</span>
+  </summary>
+<div style="margin-top: 1em; margin-left: 2em">
+<p>
+ワークショップには、任意のステップにジャンプしたり、Lab を既知の良好な状態にリセットしたりできる便利なヘルパースクリプトが含まれています。
+<div class="ulist">
+  <ul>
+    <li><strong>step N</strong> – Lab をステップ N の開始時点にリセット</li>
+    <li><strong>steps</strong> – Lab で利用可能なすべてのステップを一覧表示</li>
+    <li><strong>start</strong> または <strong>restart</strong> – 最初に戻る（<code>step 1</code> と同等）</li>
+    <li><strong>ff</strong> – <strong>次の</strong>ステップに早送り</li>
+    <li><strong>rw</strong> – <strong>前の</strong>ステップに巻き戻し</li>
+  </ul>
+</div>
+</p></div>
+</details>]
+====
+
+
+[TIP]
+====
+最良の学習体験のため、以下のガイド付きセクションに従って、各統合を手動でデプロイすることをお勧めします。 +
+時間が足りない場合は、代わりに Lab にすべてを自動的にデプロイさせることができます。
+
+. まず、上記の **step 6** コマンドを実行していることを確認してください（これで環境が準備されます）。
+. 次に、この単一のコマンドを実行して、この章のすべてのフローを自動的にデプロイします。
++
+[.copypaste]
+****
+labdeploy
+****
+====
+=== Matrix から Kafka へのデプロイ
+
+{blank}
+
+. まず、ローカルの Camel インスタンスを停止していることを確認してください。 +
+まだ実行中の場合は、kbd:[Ctrl+C] を押して停止します。
++
+{empty} +
+
+. デプロイを実行する
++
+以下のコマンドを使用して _OpenShift_ にデプロイします。
++
+[.copypaste]
+****
+labdeploy m2k \
+matrix.properties
+****
++
+[pass]
+<details>
+  <summary>
+    <span class="triangle"></span>
+    <span class="sumtext">詳細についてはクリック</span>
+  </summary>
+<p style="margin-top: 1em;">コマンドをより明確に読めるように、<code>labdeploy</code> スクリプトを提供しています。</br>
+内部では、スクリプトは以下のスニペットのように <i>Camel JBang</i> を呼び出します。
+<pre style="background-color: #272822; padding: 10px 15px; line-height: 1.4;white-space: pre-wrap; font-family: monospace; font-size: 14px; color: white">
+camel kubernetes run m2k/* \
+matrix.properties \
+--name m2k \
+--property quarkus.config.locations=matrix.properties \
+--local-kamelet-dir ../support/kamelets \
+--cluster-type openshift
+</pre></p>
+</details>
++
+{blank}
++
+NOTE: この操作は完了するまでに時間がかかる場合があります（初回は最大10分かかる可能性があります）。しばらくお待ちください。
++
+{empty} +
+
+
+. デプロイメントステータスを確認する
++
+以下のコマンドでリソースの状態を監視できます。
++
+[.copypaste]
+****
+oc get deployment/m2k
+****
++
+デプロイメントの準備ができると、次のような出力が表示されます。
++
+----
+NAME   READY   UP-TO-DATE   AVAILABLE   AGE
+m2k    1/1     1            1           23s
+----
++
+{empty} +
+
+{empty} +
+
+
+=== Kafka から Matrix へのデプロイ
+
+{blank}
+
+. デプロイを実行する
++
+以下のコマンドを使用して _OpenShift_ にデプロイします。
++
+[.copypaste]
+****
+labdeploy k2m \
+matrix.properties
+****
++
+[pass]
+<details>
+  <summary>
+    <span class="triangle"></span>
+    <span class="sumtext">詳細についてはクリック</span>
+  </summary>
+<p style="margin-top: 1em;">コマンドをより明確に読めるように、<code>labdeploy</code> スクリプトを提供しています。</br>
+内部では、スクリプトは以下のスニペットのように <i>Camel JBang</i> を呼び出します。
+<pre style="background-color: #272822; padding: 10px 15px; line-height: 1.4;white-space: pre-wrap; font-family: monospace; font-size: 14px; color: white">
+camel kubernetes run k2m/* \
+matrix.properties \
+--name k2m \
+--property quarkus.config.locations=matrix.properties \
+--local-kamelet-dir ../support/kamelets \
+--cluster-type openshift
+</pre></p>
+</details>
++
+{blank}
++
+NOTE: この操作は完了するまでに時間がかかる場合があります（初回は最大10分かかる可能性があります）。しばらくお待ちください。
++
+{empty} +
+
+
+. デプロイメントステータスを確認する
++
+以下のコマンドでリソースの状態を監視できます。
++
+[.copypaste]
+****
+oc get deployment/k2m
+****
++
+デプロイメントの準備ができると、次のような出力が表示されます。
++
+----
+NAME   READY   UP-TO-DATE   AVAILABLE   AGE
+k2m    1/1     1            1           25s
+----
++
+{empty} +
+{empty} +
+{empty} +
+
+
+=== Rocket.Chat から Kafka へのデプロイ
+
+{blank}
+
+. デプロイを実行する
++
+以下のコマンドを使用して _OpenShift_ にデプロイします。
++
+[.copypaste]
+****
+labdeploy r2k \
+rocketchat.properties
+****
++
+[pass]
+<details>
+  <summary>
+    <span class="triangle"></span>
+    <span class="sumtext">詳細についてはクリック</span>
+  </summary>
+<p style="margin-top: 1em;">コマンドをより明確に読めるように、<code>labdeploy</code> スクリプトを提供しています。</br>
+内部では、スクリプトは以下のスニペットのように <i>Camel JBang</i> を呼び出します。
+<pre style="background-color: #272822; padding: 10px 15px; line-height: 1.4;white-space: pre-wrap; font-family: monospace; font-size: 14px; color: white">
+camel kubernetes run r2k/* \
+rocketchat.properties \
+--name r2k \
+--property quarkus.config.locations=rocketchat.properties \
+--local-kamelet-dir ../support/kamelets \
+--cluster-type openshift
+</pre></p>
+</details>
++
+{blank}
++
+NOTE: この操作は完了するまでに時間がかかる場合があります（初回は最大10分かかる可能性があります）。しばらくお待ちください。
++
+{empty} +
+
+
+. デプロイメントステータスを確認する
++
+以下のコマンドでリソースの状態を監視できます。
++
+[.copypaste]
+****
+oc get deployment/r2k
+****
++
+デプロイメントの準備ができると、次のような出力が表示されます。
++
+----
+NAME   READY   UP-TO-DATE   AVAILABLE   AGE
+r2k    1/1     1            1           20s
+----
++
+{empty} +
+{empty} +
+{empty} +
+
+
+=== Kafka から Rocket.Chat へのデプロイ
+
+{blank}
+
+. デプロイを実行する
++
+以下のコマンドを使用して _OpenShift_ にデプロイします。
++
+[.copypaste]
+****
+labdeploy k2r \
+rocketchat.properties
+****
++
+[pass]
+<details>
+  <summary>
+    <span class="triangle"></span>
+    <span class="sumtext">詳細についてはクリック</span>
+  </summary>
+<p style="margin-top: 1em;">コマンドをより明確に読めるように、<code>labdeploy</code> スクリプトを提供しています。</br>
+内部では、スクリプトは以下のスニペットのように <i>Camel JBang</i> を呼び出します。
+<pre style="background-color: #272822; padding: 10px 15px; line-height: 1.4;white-space: pre-wrap; font-family: monospace; font-size: 14px; color: white">
+camel kubernetes run k2r/* \
+rocketchat.properties \
+--name k2r \
+--property quarkus.config.locations=rocketchat.properties \
+--local-kamelet-dir ../support/kamelets \
+--cluster-type openshift
+</pre></p>
+</details>
++
+{blank}
++
+NOTE: この操作は完了するまでに時間がかかる場合があります（初回は最大10分かかる可能性があります）。しばらくお待ちください。
++
+{empty} +
+
+
+. デプロイメントステータスを確認する
++
+以下のコマンドでリソースの状態を監視できます。
++
+[.copypaste]
+****
+oc get deployment/k2r
+****
++
+デプロイメントの準備ができると、次のような出力が表示されます。
++
+----
+NAME   READY   UP-TO-DATE   AVAILABLE   AGE
+k2r    1/1     1            1           31s
+----
++
+{empty} +
+{empty} +
+{empty} +
+
+
+=== デプロイメントを確認してテストする
+
+{blank}
+
+. _Developer_ コンソールからデプロイメントを確認する
++
+コンソールの Topology ビューから見ると、次のようなものが表示されるはずです。
++
+image::m3/topology-view.jpg[width=80%]
++
+{empty} +
+
+
+. システムをテストするためにメッセージを送信します。
++
+.. _Matrix_ のルームに移動して、メッセージを送信します。例えば `Hello from Matrix`。
+
+.. 次に _Rocket.Chat_ のルームに移動して、メッセージを送信します。例えば `Hello from Rocket.Chat`。
++
+すべてがうまくいけば、以下の画像のようなものが表示されるはずです。
++
+//image::m3/stage3-msg-chat-test.png[width=90%]
++
+[subs=attributes]
+++++
+<div class="matrix-flow-wrapper">
+  <!-- Scoped Styles for this component -->
+  <style>
+    .matrix-flow-wrapper {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      padding: 20px;
+      background-color: white;
+    }
+
+    .platform-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 5px;
+    }
+
+    /* Icons */
+    .icon-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 60px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+
+    .icon-box {
+      width: 60px;
+      height: 60px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 5px;
+      margin-left: 15px;
+      z-index: 2;
+    }
+
+    .icon-label {
+      font-size: 18px;
+      color: #000;
+      font-weight: 500;
+      margin-left: 15px;
+    }
+
+    .matrix-bg { background-color: #33C69D; }
+    .rocket-bg { background-color: #f5455c; padding: 5px; box-sizing: border-box; }
+
+    /* Message Bubbles (Light) */
+    .msg-bubble-light {
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      background: #fcfcfc;
+      width: 260px;
+      padding: 0;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+      position: relative;
+      z-index: 2;
+    }
+  </style>
+
+  <!-- Main Flex Container -->
+  <div style="display: flex; align-items: flex-end; margin-left: -100px; transform: scale(.8)">
+    <!-- Arrow Column -->
+    <div style="margin-right: -200px; margin-bottom: 35px;">
+    <!-- Content Column -->
+    <div style="display: flex; flex-direction: column; align-items: flex-start;">
+      <div class="platform-row">
+        <!-- Matrix Icon -->
+        <div class="icon-container" style="transform: scale(1.8); margin-top: 23px; margin-right: 31px">
+          <div class="icon-box matrix-bg" style="margin-top: 5px; transform: scale(1);">
+            <svg width="45" height="45" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <g transform="translate(-11 -11) scale(0.09)">
+                <path stroke-width="30" d="m153.25 277.15c.47-46.35 37.79-81.6 81.6-81.6m0-42.3c46.35.47 81.6 37.79 81.6 81.6m42.3 0c-.47 46.35-37.79 81.6-81.6 81.6m0 42.3c-46.35 0-81.6-37.79-81.6-81.6"/>
+              </g>
+            </svg>
+          </div>
+          <span class="icon-label">Matrix</span>
+        </div>
+        <!-- Matrix Message Box -->
+        <div style="border: 1px solid #ddd; border-radius: 4px; background: #fff; width: 420px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); display: flex; flex-direction: column; padding: 5px 5px; gap: 2px; box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+          <div style="display: flex; align-items: center;">
+            <div style="width: 30px; height: 30px; background-color: #4a90e2; color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 16px; flex-shrink: 0;">
+              U
+            </div>
+            <div style="margin-left: 12px; font-weight: bold; font-size: 15px; color: #00d781; line-height: 1.4;">
+              {user-username}
+            </div>
+          </div>
+          <div style="background-color: white; display: flex; align-items: baseline; padding: 5px 0px;">
+            <div style="width: 30px; text-align: center; font-size: 10px; color: #6c757d; flex-shrink: 0;">
+              22:25
+            </div>
+            <div style="margin-left: 12px; font-size: 15px; color: #333; line-height: .5;">
+              Hello from Matrix
+            </div>
+          </div>
+        <div style="background-color: #eee; display: flex; align-items: baseline; padding: 5px 0px;">
+                  <div style="width: 30px; text-align: center; font-size: 10px; color: #6c757d; flex-shrink: 0;">
+                    22:26
+                  </div>
+                  <div style="margin-left: 12px; font-size: 15px; color: #333; line-height: .5;">
+                    <div style="font-size: 14px; color: #333; line-height: 1.4; margin: 0; padding: 0;">
+                      <strong>{user-username}@rocketchat: </strong>Hello from <span style="color: #1d74f5; text-decoration: none;">Rocket.Chat</span>
+                    </div>
+                  </div>
+                </div>
+        </div>
+        <div style="margin-top: 15px">
+          <svg width="150" height="60" viewBox="0 0 150 60" fill="none" xmlns="http://www.w3.org/2000/svg" style="display: block;">
+            <path d="M5 30 L25 10 V20 H100 V10 L120 30 L100 50 V40 H25 V50 L5 30 Z" fill="#EDEDED" stroke="#777" stroke-width="1.5"/>
+          </svg>
+        </div>
+        <!-- RocketChat HERE-->
+    <div class="icon-container" style="margin-left:-85px; transform: scale(1.8); margin-top: 28px; ; position: relative; z-index: 20">
+      <div style="margin-left: 490px;">
+        <div class="icon-box rocket-bg">
+          <svg style="z-index: 10" width="45" height="45" viewBox="0 0 24 24" fill="white">
+            <g transform="translate(-2 -2) scale(.9)">
+            <path d="M 7.5488281 5 C 6.2638281 5 5.055 5.3086094 4 5.8496094 C 5.422467 6.9694938 6.4322525 8.5274703 6.8359375 10.300781 C 5.0652471 11.854193 4 13.838545 4 16 C 4 18.1 5.0028438 20.110797 6.8398438 21.716797 C 6.5498438 22.966797 5.9480312 24.134047 5.0820312 25.123047 L 4.0136719 26.345703 L 5.5859375 26.751953 C 6.2259375 26.917953 6.8868281 27 7.5488281 27 C 9.7768281 27 11.841828 26.197516 13.423828 24.728516 C 14.425828 24.908516 15.458 25 16.5 25 C 23.393 25 29 20.962 29 16 C 29 11.038 23.393 7 16.5 7 C 15.440923 7 14.418235 7.1058017 13.435547 7.2851562 C 11.913547 5.8774278 9.8442485 5 7.5488281 5 z M 16.5 9 C 22.29 9 27 12.14 27 16 C 27 19.86 22.29 23 16.5 23 C 15.412 23 14.338594 22.888969 13.308594 22.667969 L 12.757812 22.548828 L 12.371094 22.957031 C 11.147094 24.252031 9.469625 24.976 7.640625 25 C 8.290625 23.917 8.727875 22.724516 8.921875 21.478516 L 9.0136719 20.896484 L 8.5488281 20.535156 C 6.9058281 19.256156 6 17.646 6 16 C 6 12.14 10.71 9 16.5 9 z M 11.5 15 A 1.5 1.5 0 0 0 11.5 18 A 1.5 1.5 0 0 0 11.5 15 z M 16.5 15 A 1.5 1.5 0 0 0 16.5 18 A 1.5 1.5 0 0 0 16.5 15 z M 21.5 15 A 1.5 1.5 0 0 0 21.5 18 A 1.5 1.5 0 0 0 21.5 15 z"/>
+          </svg>
+        </div>
+        <span class="icon-label" style="margin-left: -0px">rocket.chat</span>
+      </div>
+    </div>
+    <div style="border: 1px solid #ddd; border-radius: 4px; background: #fff; width: 360px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); position: relative; display: flex; flex-direction: column; align-items: flex-start; padding: 8px 10px; gap: 10px; box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;background-color: #F2F3F5; z-index: 1;background-color: white">
+      <div style="gap:10px; display: flex; flex-direction: row;">
+        <div style="width: 32px; height: 32px; background-color: #6c757d; color: white; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 16px; flex-shrink: 0; z-index: 1">
+            U
+        </div>
+        <div style="display: flex; flex-direction: column; justify-content: center; z-index: 1">
+          <div style="display: flex; align-items: baseline; gap: 8px; margin-bottom: 2px; line-height: 1.2;">
+            <span style="font-weight: bold; font-size: 14px; color: #333;">{user-username}</span>
+            <span style="font-size: 11px; color: #aaa;">10:25 PM</span>
+          </div>
+          <div style="font-size: 14px; color: #333; line-height: 1.4; margin: 0; padding: 0;">
+            <strong>{user-username}@matrix: </strong>Hello from Matrix
+          </div>
+        </div>
+      </div>
+      <div style="gap:10px; display: flex; flex-direction: row;">
+        <div style="width: 32px; height: 32px; background-color: #6c757d; color: white; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 16px; flex-shrink: 0;">
+            U
+        </div>
+        <div style="display: flex; flex-direction: column; justify-content: center; ">
+          <div style="display: flex; align-items: baseline; gap: 8px; margin-bottom: 2px; line-height: 1.2;">
+            <span style="font-weight: bold; font-size: 14px; color: #333;">{user-username}</span>
+            <span style="font-size: 11px; color: #aaa;">10:26 PM</span>
+          </div>
+          <div style="font-size: 14px; color: #333; line-height: 1.4; margin: 0; padding: 0;">
+                Hello from <span style="color: #1d74f5; text-decoration: none;">Rocket.Chat</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+++++
++
+{empty} +
+
++
+{empty} +
+
+[.verification]
+****
+_Matrix_ から _Rocket.Chat_ にメッセージが送信されたのを見ましたか?
+
+[.success]
+素晴らしい !
+
+[.fail]
+ポッドログを確認してトラブルシューティングしてください。
+****
+
+[.verification]
+****
+_Rocket.Chat_ から _Matrix_ にメッセージが送信されたのを見ましたか?
+
+[.success]
+素晴らしい !
+
+[.fail]
+ポッドログを確認してトラブルシューティングしてください。
+****

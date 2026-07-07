@@ -1,0 +1,91 @@
+:imagesdir: ../../assets/images
+:page-time: 1
+include::partial$style.adoc[]
+
+[id="deploy-kafka-to-rocketchat"]
+== OpenShift へのデプロイ [.small]#(保留中)#
+
+_Kafka_ から _Rocket.Chat_ へのフローがローカルで検証されたので、次は _OpenShift_ にデプロイします。
+
+{empty} +
+
+=== ローカルプロセスを停止する
+
+ローカルの _Camel_ インスタンスを停止していることを確認してください。まだ実行中の場合は、kbd:[Ctrl+C] を押して停止します。
+
+{empty} +
+
+=== フローをデプロイする
+
+以下のコマンドを使用して _OpenShift_ にデプロイします。
+
+{blank}
+
+[.copypaste]
+****
+labdeploy k2r
+****
+
+{blank}
+
+NOTE: この操作は完了するまでに時間がかかる場合があります。しばらくお待ちください。
+
+{empty} +
+
+=== デプロイを確認する
+
+以下のコマンドでリソースの状態を監視します。
+
+{blank}
+
+[.copypaste]
+****
+oc get deployment/k2r
+****
+
+{blank}
+
+デプロイの準備ができると、次のような出力が表示されます。
+
+++++
+<pre style="background-color: #272822; padding: 10px 15px; line-height: 1.4; white-space: pre-wrap; font-family: monospace; font-size: 14px; color: white">NAME   READY   UP-TO-DATE   AVAILABLE   AGE
+k2r    1/1     1            1           31s</pre>
+++++
+
+{empty} +
+
+=== デプロイされたフローをテストする
+
+_Kafka_ クラスターはネームスペースにあるため、デプロイされた Pod はローカルで使用したのと同じトピックから消費します。テストメッセージを送信します。
+
+{blank}
+
+[.copypaste]
+****
+camel cmd send k2r --body '{"user":"test","channel":"room2","source": "test","text": "Hello from OpenShift"}'
+****
+
+{empty} +
+
+_Rocket.Chat_ ルームを開きます。デプロイされたフローによって配信されたメッセージが表示されるはずです。
+
+{empty} +
+
+:fig-avatar: C
+:fig-sender: camel-bot
+:fig-time: 3:55 PM
+:fig-msg: pass:[<b>test@test:</b> Hello from OpenShift]
+include::_figures/rc-message.adoc[]
+
+{empty} +
+
+[.verification]
+****
+_Rocket.Chat_ ルームでメッセージが表示されましたか?
+
+[.success]
+フローは _OpenShift_ 上で実行されています。次のセクションでは、もう半分の部分、_Matrix_ から _Kafka_ への接続を行います。
+
+[.fail]
+`oc logs deployment/k2r` でポッドログを確認してエラーを調べてください。
+****

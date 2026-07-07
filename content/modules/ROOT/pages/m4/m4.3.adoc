@@ -1,0 +1,9 @@
+:imagesdir: ../../assets/images
+:page-time: 5
+include::partial$style.adoc[]
+
+[id='lab4-complete-flow']
+== フローの完成
+
+
+{empty} +
